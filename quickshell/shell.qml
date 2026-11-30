@@ -1,8 +1,11 @@
 //
 // shell.qml — Quickshell entry point
-// Reproduces the Waybar bar (workspaces, window title, clock, exchange rate,
-// pulseaudio/pipewire, network, cpu, memory, temperature, tray) as a floating
-// bar on DP-3, Catppuccin Mocha palette.
+// Reproduces the Waybar bar (workspaces, window title, exchange rate,
+// pulseaudio/pipewire, network, cpu, memory, temperature, printer) as a
+// floating bar on DP-3, Catppuccin Mocha palette. The Caelestia-style
+// overlays live in Dock.qml, BigClock.qml, Dashboard.qml,
+// NotificationPanel.qml and WindowInspector.qml, instantiated at the end of
+// this file.
 //
 // Install: ~/.config/quickshell/shell.qml
 // Run:     quickshell
@@ -27,56 +30,93 @@ import QtQuick.Layouts
 Scope {
     id: root
 
-    // ---- Theme (Catppuccin Mocha, matching your style.css) ----
-    readonly property color colBg: "#1e1e2e"      // base
-    readonly property color colFg: "#cdd6f4"      // text
-    readonly property color colBlue: "#89b4fa"    // accent / active border
-    readonly property color colGreen: "#a6e3a1"   // exchange rate
-    readonly property color colRed: "#f38ba8"     // urgent / critical
-    readonly property string fontFamily: "JetBrainsMono Nerd Font"
+    // ---- Theme ----
+    // Fallbacks are Catppuccin Mocha. matugen rewrites
+    // ~/.local/state/quickshell/colors.json per wallpaper (see colorsFile
+    // below); these bindings pick the palette up live when it changes.
+    property var palette: ({})
+    readonly property color colBg: palette.colBg ? palette.colBg : "#1e1e2e"      // base
+    readonly property color colFg: palette.colFg ? palette.colFg : "#cdd6f4"      // text
+    readonly property color colBlue: palette.colBlue ? palette.colBlue : "#89b4fa"    // accent / active border
+    readonly property color colGreen: palette.colGreen ? palette.colGreen : "#a6e3a1"   // exchange rate
+    readonly property color colRed: palette.colRed ? palette.colRed : "#f38ba8"     // urgent / critical
+    readonly property string fontFamily: "JetBrainsMono Nerd Font" 
     readonly property int fontSize: 13
-
+    FileView {
+        id: colorsFile
+        path: "/home/nykot/.local/state/quickshell/colors.json"
+        watchChanges: true
+        onFileChanged: reload()
+        onLoaded: {
+            try {
+                root.palette = JSON.parse(text())
+            } catch (e) {
+                console.warn("shell.qml: failed to parse colors.json:", e)
+            }
+        }
+    }
     // ---- State ----
-    property string clockText: ""
     property string exchangeText: "…"
     property real cpuUsage: 0
     property real memUsage: 0
     property real tempC: 0
-    property string netText: "⚠ Disconnected"
+    property string netText: "󰤭 Disconnected"
 
-    // ---- Calendar popup state ----
-    readonly property var calMonthNames: ["January", "February", "March", "April", "May", "June",
-        "July", "August", "September", "October", "November", "December"]
-    readonly property var calMonthNamesShort: ["Jan", "Feb", "Mar", "Apr", "May", "Jun",
-        "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
-    property int viewYear: (new Date()).getFullYear()
-    property int viewMonth: (new Date()).getMonth() // 0-based
-    property string viewState: "days" // "days" | "months" | "years"
-    property bool calendarPinned: false
-    readonly property int calDaysInMonth: new Date(viewYear, viewMonth + 1, 0).getDate()
-    readonly property int calFirstWeekday: new Date(viewYear, viewMonth, 1).getDay()
-    readonly property int calYearRangeStart: Math.floor(viewYear / 12) * 12
-    readonly property int todayYear: (new Date()).getFullYear()
-    readonly property int todayMonth: (new Date()).getMonth()
-    readonly property int todayDay: (new Date()).getDate()
+    // ---- System identity (filled once at startup by sysInfoProc) ----
+    property string sysHostname: ""
+    property string sysDistro: ""
+    property string sysKernel: ""
 
-    // Chevrons: step by month in day view, by year in month view, by
-    // 12-year page in year view — mirrors how GTK's calendar widget behaves.
-    function calNavigate(delta) {
-        if (root.viewState === "years") {
-            root.viewYear += delta * 12;
-            return;
-        }
-        if (root.viewState === "months") {
-            root.viewYear += delta;
-            return;
-        }
-        let m = root.viewMonth + delta;
-        let y = root.viewYear;
-        if (m < 0) { m = 11; y -= 1; }
-        if (m > 11) { m = 0; y += 1; }
-        root.viewMonth = m;
-        root.viewYear = y;
+    // ---- Printbar (printer) state ----
+    // Native port of the mryll/printbar Omarchy widget. Data comes from the
+    // `printbar <name> --json` CLI (AUR: printbar-bin) polled every 30s.
+    property string printPrinterName: "office"   // [printer.<name>] in ~/.config/printbar/config.toml
+    property var printReport: null
+    property string printStatus: ""
+    property string printSeverity: "ok"
+    property int printJobCount: 0
+    property string printDisplay: ""
+    property string printError: ""
+    property bool printPopupOpen: false
+    property string printUpdated: ""
+
+    readonly property bool printUrgent: root.printSeverity === "critical"
+        || root.printSeverity === "offline" || root.printSeverity === "error"
+    readonly property bool printPrinting: root.printStatus === "printing"
+        || root.printJobCount > 0
+
+    function printStatusLabel() {
+        const s = root.printStatus;
+        return s ? s.charAt(0).toUpperCase() + s.slice(1) : "Unknown";
+    }
+    function printSeverityColor(sev) {
+        if (sev === "critical" || sev === "error" || sev === "offline") return root.colRed;
+        if (sev === "warn") return "#d19a66";           // Catppuccin peach
+        if (sev === "unknown") return "#7f849c";        // Catppuccin overlay1
+        return root.colFg;
+    }
+    function printSupplyLabel(s) {
+        const c = s.color || "";
+        if (c === "black") return "Black";
+        if (c === "cyan") return "Cyan";
+        if (c === "magenta") return "Magenta";
+        if (c === "yellow") return "Yellow";
+        if (c === "tri-color") return "Tri-color";
+        if (c === "photo") return "Photo";
+        if (s.kind === "drum") return "Drum";
+        if (s.kind === "waste") return "Waste";
+        return s.name || "?";
+    }
+    function printLevelText(e) {
+        if (e.level_pct !== null && e.level_pct !== undefined) return e.level_pct + "%";
+        if (e.level === "no-restriction") return "∞";
+        if (e.level === "some-remaining") return "ok";
+        return "?";
+    }
+    function openPrinterEws() {
+        const u = root.printReport && root.printReport.ews_url
+            ? String(root.printReport.ews_url) : "";
+        if (/^https?:\/\//i.test(u)) Qt.openUrlExternally(u);
     }
 
     PanelWindow {
@@ -85,6 +125,21 @@ Scope {
         // swap this single PanelWindow for a Variants{model: Quickshell.screens}
         // loop like the Quickshell docs show, filtering modelData.name.
         screen: Quickshell.screens.find(s => s.name === "DP-3") ?? Quickshell.screens[0]
+
+        // ---- Shim surface for borrowed Omarchy widgets (portwatch) ----
+        // Widget.qml/PortsPopup.qml expect these on `bar` the way Omarchy's
+        // own Bar.qml provides them; this PanelWindow doesn't have that API
+        // natively, so we add the minimum needed here rather than fork the
+        // widgets to accept a plain object.
+        property bool vertical: false
+        property int barSize: 26
+        property string position: "top"
+        property color foreground: root.colFg
+        property color background: root.colBg
+        property string fontFamily: root.fontFamily
+        property var activePopout: null
+        function requestPopout(key) { bar.activePopout = key }
+        function releasePopout(key) { if (bar.activePopout === key) bar.activePopout = null }
 
         anchors {
             top: true
@@ -187,6 +242,62 @@ Scope {
                     font.pixelSize: root.fontSize
                 }
 
+                // ---------------- Portwatch Widget ----------------
+                // Real upstream component (Widget.qml + PortsPopup.qml from
+                // ZerubbabelT/portwatch), not a reimplementation. bar: bar
+                // supplies the extra properties/functions added above.
+                //
+                // Widget.qml has no MouseArea of its own -- it's designed to
+                // be wrapped by Omarchy's WidgetButton, which supplies the
+                // click handling and calls triggerPress()/toggle() for it.
+                // We don't have WidgetButton, so we add the click handler
+                // here instead.
+                Widget {
+                    id: portWidgetInstance
+                    bar: bar
+                    moduleName: "portwatch"
+
+                    MouseArea {
+                        anchors.fill: parent
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: portWidgetInstance.toggle()
+                    }
+                }
+
+                // ---------------- Printbar (printer) ----------------
+                // Native port of the mryll/printbar Omarchy widget: polls
+                // `printbar <name> --json`, shows a printer glyph (muted when
+                // idle, urgent when the printer needs attention, job count
+                // while printing). Left click toggles the panel, right click
+                // opens the printer web panel (EWS), middle click refreshes.
+                Item {
+                    id: printArea
+                    implicitWidth: printGlyph.implicitWidth
+                    implicitHeight: 26
+
+                    Text {
+                        id: printGlyph
+                        anchors.centerIn: parent
+                        text: (root.printPrinting && root.printJobCount > 0)
+                            ? "󰐪 " + root.printJobCount : "󰐪"
+                        color: root.printUrgent ? root.colRed
+                             : root.printPrinting ? root.colFg : "#7f849c"
+                        font.family: root.fontFamily
+                        font.pixelSize: root.fontSize
+                    }
+
+                    MouseArea {
+                        anchors.fill: parent
+                        cursorShape: Qt.PointingHandCursor
+                        acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
+                        onClicked: (mouse) => {
+                            if (mouse.button === Qt.RightButton) root.openPrinterEws();
+                            else if (mouse.button === Qt.MiddleButton) printProc.running = true;
+                            else root.printPopupOpen = !root.printPopupOpen;
+                        }
+                    }
+                }
+
                 Text {
                     text: " " + Math.round(root.cpuUsage) + "%"
                     color: root.colFg
@@ -207,250 +318,284 @@ Scope {
                     font.family: root.fontFamily
                     font.pixelSize: root.fontSize
                 }
+            }
+        }
+    }
 
-                RowLayout {
+    // ---------------- Printbar panel ----------------
+    // Popup for the printer widget: status, the printer's own front-panel
+    // words, supplies with level bars, trays and job stats. Same Catppuccin
+    // card as the calendar. Anchored to the printer glyph in the bar.
+    PopupWindow {
+        id: printPopup
+        anchor.window: bar
+        anchor.rect.x: printArea.mapToItem(bar, 0, 0).x
+            + printArea.width / 2 - implicitWidth / 2
+        anchor.rect.y: bar.height
+        implicitWidth: 300
+        implicitHeight: Math.min(440, printPopupCol.implicitHeight + 24)
+        color: "transparent"
+        visible: root.printPopupOpen
+
+        Rectangle {
+            anchors.fill: parent
+            color: Qt.rgba(0.1176, 0.1176, 0.1804, 0.97)
+            radius: 12
+            border.color: root.colBlue
+            border.width: 2
+
+            Column {
+                id: printPopupCol
+                anchors.fill: parent
+                anchors.margins: 12
+                spacing: 8
+
+                // ---- Header: brand + status ----------------
+                Row {
+                    width: parent.width
                     spacing: 8
-                    Repeater {
-                        model: SystemTray.items
-                        delegate: Image {
-                            required property var modelData
-                            source: modelData.icon
-                            Layout.preferredWidth: 18
-                            Layout.preferredHeight: 18
-                            MouseArea {
-                                anchors.fill: parent
-                                acceptedButtons: Qt.LeftButton | Qt.RightButton
-                                onClicked: mouse => {
-                                    if (mouse.button === Qt.RightButton && modelData.hasMenu)
-                                        modelData.display();
-                                    else
-                                        modelData.activate();
-                                }
-                            }
+                    Text {
+                        text: "󰐪"
+                        color: root.printUrgent ? root.colRed
+                             : root.printPrinting ? root.colBlue : root.colFg
+                        font.family: root.fontFamily
+                        font.pixelSize: 16
+                    }
+                    Column {
+                        spacing: 2
+                        Text {
+                            text: root.printReport
+                                ? (root.printReport.model || root.printReport.name || "Printer")
+                                : "Printer"
+                            color: root.colFg
+                            font.family: root.fontFamily
+                            font.bold: true
+                            font.pixelSize: root.fontSize
+                        }
+                        Text {
+                            text: root.printStatusLabel()
+                            color: root.printSeverityColor(root.printSeverity)
+                            font.family: root.fontFamily
+                            font.pixelSize: 11
                         }
                     }
                 }
-            }
 
-            // ---------------- CENTER: clock ----------------
-            // Deliberately a sibling of the RowLayout, not part of it — anchored
-            // to the Rectangle's true center so it never shifts when the window
-            // title or any other left/right content changes width.
-            Item {
-                id: clockArea
-                anchors.centerIn: parent
-                width: clockLabel.implicitWidth
-                height: clockLabel.implicitHeight
-
+                // ---- Front-panel words ----------------
                 Text {
-                    id: clockLabel
-                    text: root.clockText
+                    visible: root.printDisplay !== ""
+                    width: parent.width
+                    text: root.printDisplay
                     color: root.colFg
+                    opacity: 0.8
+                    wrapMode: Text.WordWrap
                     font.family: root.fontFamily
-                    font.pixelSize: root.fontSize
+                    font.pixelSize: 11
                 }
 
-                HoverHandler {
-                    id: clockHover
-                    onHoveredChanged: {
-                        // Reset to the current month whenever the popup is
-                        // freshly opened by hover (not when hovering back in
-                        // from the popup itself — that's popupHover).
-                        // Skip the reset if it's pinned open, so re-hovering
-                        // an already-pinned calendar doesn't jump you away
-                        // from wherever you navigated to.
-                        if (clockHover.hovered && !root.calendarPinned) {
-                            root.viewYear = root.todayYear;
-                            root.viewMonth = root.todayMonth;
-                            root.viewState = "days";
+                // ---- Supplies ----------------
+                Text {
+                    visible: root.printReport && root.printReport.supplies
+                        && root.printReport.supplies.length > 0
+                    text: "SUPPLIES"
+                    color: "#7f849c"
+                    font.pixelSize: 10
+                    font.bold: true
+                }
+                Repeater {
+                    model: root.printReport && root.printReport.supplies
+                        ? root.printReport.supplies : []
+                    delegate: Row {
+                        required property var modelData
+                        readonly property real lvl: (modelData.level_pct != null)
+                            ? Math.max(0, Math.min(100, Number(modelData.level_pct))) : 100
+                        width: 276
+                        spacing: 8
+                        Text {
+                            text: root.printSupplyLabel(modelData)
+                            color: root.colFg
+                            font.family: root.fontFamily
+                            font.pixelSize: 11
+                            width: 70
+                            elide: Text.ElideRight
+                        }
+                        Rectangle {
+                            width: 130
+                            height: 8
+                            anchors.verticalCenter: parent.verticalCenter
+                            radius: 4
+                            color: Qt.rgba(0.16, 0.16, 0.22, 1)
+                            border.color: root.printSeverityColor(modelData.state || "ok")
+                            border.width: 1
+                            Rectangle {
+                                anchors.left: parent.left
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: parent.width * (parent.parent.lvl / 100)
+                                height: parent.height - 2
+                                radius: 3
+                                color: root.colBlue
+                            }
+                        }
+                        Text {
+                            text: root.printLevelText(modelData)
+                            color: root.printSeverityColor(modelData.state || "ok")
+                            font.family: root.fontFamily
+                            font.pixelSize: 11
+                            width: 34
+                            horizontalAlignment: Text.AlignRight
                         }
                     }
                 }
 
-                TapHandler {
-                    onTapped: root.calendarPinned = !root.calendarPinned
+                // ---- Trays ----------------
+                Text {
+                    visible: root.printReport && root.printReport.trays
+                        && root.printReport.trays.length > 0
+                    text: "TRAYS"
+                    color: "#7f849c"
+                    font.pixelSize: 10
+                    font.bold: true
                 }
-            }
+                Repeater {
+                    model: root.printReport && root.printReport.trays
+                        ? root.printReport.trays : []
+                    delegate: Text {
+                        required property var modelData
+                        width: 276
+                        text: (modelData.name || "Tray") + " · " + (modelData.media || "?")
+                        color: root.colFg
+                        opacity: 0.85
+                        font.family: root.fontFamily
+                        font.pixelSize: 11
+                    }
+                }
 
-            PopupWindow {
-                id: calendarPopup
-                anchor.window: bar
-                anchor.rect.x: bar.width / 2 - implicitWidth / 2
-                anchor.rect.y: bar.height
-                implicitWidth: 260
-                implicitHeight: 260
-                color: "transparent"
-                // Pinned (clicked) -> always visible, immune to mouse movement.
-                // Not pinned -> classic hover peek, closes as soon as the
-                // cursor leaves both the clock and the popup itself.
-                visible: root.calendarPinned || clockHover.hovered || popupHover.hovered
+                // ---- Jobs / impressions ----------------
+                Row {
+                    visible: root.printJobCount > 0
+                        || (root.printReport && root.printReport.impressions !== null
+                            && root.printReport.impressions !== undefined)
+                    width: parent.width
+                    spacing: 12
+                    Text {
+                        text: root.printJobCount > 0
+                            ? root.printJobCount + " job" + (root.printJobCount === 1 ? "" : "s") + " in queue"
+                            : ""
+                        color: root.colFg
+                        font.family: root.fontFamily
+                        font.pixelSize: 11
+                    }
+                    Text {
+                        text: root.printReport && root.printReport.impressions !== null
+                            && root.printReport.impressions !== undefined
+                            ? root.printReport.impressions.toLocaleString() + " total impressions"
+                            : ""
+                        color: "#7f849c"
+                        font.family: root.fontFamily
+                        font.pixelSize: 11
+                    }
+                }
 
-                Rectangle {
-                    anchors.fill: parent
-                    color: Qt.rgba(0.1176, 0.1176, 0.1804, 0.97)
-                    radius: 12
-                    border.color: root.colBlue
-                    border.width: 2
-
-                    HoverHandler { id: popupHover }
-
-                    ColumnLayout {
-                        anchors.fill: parent
-                        anchors.margins: 12
-                        spacing: 8
-
-                        // ---- Header: ‹ Month  Year › — click Month or Year to navigate ----
-                        RowLayout {
-                            Layout.fillWidth: true
-
-                            Text {
-                                text: "‹"
-                                color: root.colFg
-                                font.pixelSize: 16
-                                MouseArea { anchors.fill: parent; onClicked: root.calNavigate(-1) }
-                            }
-                            Item { Layout.fillWidth: true }
-                            Text {
-                                text: root.calMonthNames[root.viewMonth]
-                                color: root.colBlue
-                                font.family: root.fontFamily
-                                font.bold: true
-                                font.pixelSize: root.fontSize
-                                MouseArea {
-                                    anchors.fill: parent
-                                    onClicked: root.viewState = (root.viewState === "months" ? "days" : "months")
-                                }
-                            }
-                            Text { text: " "; color: root.colFg }
-                            Text {
-                                text: root.viewYear
-                                color: root.colBlue
-                                font.family: root.fontFamily
-                                font.bold: true
-                                font.pixelSize: root.fontSize
-                                MouseArea {
-                                    anchors.fill: parent
-                                    onClicked: root.viewState = (root.viewState === "years" ? "days" : "years")
-                                }
-                            }
-                            Item { Layout.fillWidth: true }
-                            Text {
-                                text: "›"
-                                color: root.colFg
-                                font.pixelSize: 16
-                                MouseArea { anchors.fill: parent; onClicked: root.calNavigate(1) }
-                            }
-                        }
-
-                        // ---- Days grid ----
-                        GridLayout {
-                            visible: root.viewState === "days"
-                            columns: 7
-                            rowSpacing: 4
-                            columnSpacing: 4
-                            Layout.fillWidth: true
-
-                            Repeater {
-                                model: ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"]
-                                delegate: Text {
-                                    required property var modelData
-                                    text: modelData
-                                    color: root.colFg
-                                    opacity: 0.6
-                                    horizontalAlignment: Text.AlignHCenter
-                                    Layout.preferredWidth: 28
-                                    font.pixelSize: 11
-                                }
-                            }
-                            Repeater {
-                                model: 42
-                                delegate: Rectangle {
-                                    required property int index
-                                    readonly property int dayNum: index - root.calFirstWeekday + 1
-                                    readonly property bool valid: dayNum >= 1 && dayNum <= root.calDaysInMonth
-                                    readonly property bool isToday: valid
-                                        && root.viewYear === root.todayYear
-                                        && root.viewMonth === root.todayMonth
-                                        && dayNum === root.todayDay
-                                    Layout.preferredWidth: 28
-                                    Layout.preferredHeight: 24
-                                    radius: 4
-                                    color: isToday ? root.colBlue : "transparent"
-                                    Text {
-                                        anchors.centerIn: parent
-                                        text: valid ? dayNum : ""
-                                        color: isToday ? root.colBg : root.colFg
-                                        font.pixelSize: 12
-                                    }
-                                }
-                            }
-                        }
-
-                        // ---- Month picker ----
-                        GridLayout {
-                            visible: root.viewState === "months"
-                            columns: 3
-                            rowSpacing: 6
-                            columnSpacing: 6
-                            Layout.fillWidth: true
-
-                            Repeater {
-                                model: root.calMonthNamesShort
-                                delegate: Rectangle {
-                                    required property var modelData
-                                    required property int index
-                                    Layout.fillWidth: true
-                                    Layout.preferredHeight: 30
-                                    radius: 6
-                                    color: index === root.viewMonth ? root.colBlue : "transparent"
-                                    Text {
-                                        anchors.centerIn: parent
-                                        text: parent.modelData
-                                        color: parent.index === root.viewMonth ? root.colBg : root.colFg
-                                        font.pixelSize: 12
-                                    }
-                                    MouseArea {
-                                        anchors.fill: parent
-                                        onClicked: { root.viewMonth = parent.index; root.viewState = "days"; }
-                                    }
-                                }
-                            }
-                        }
-
-                        // ---- Year picker ----
-                        GridLayout {
-                            visible: root.viewState === "years"
-                            columns: 4
-                            rowSpacing: 6
-                            columnSpacing: 6
-                            Layout.fillWidth: true
-
-                            Repeater {
-                                model: 12
-                                delegate: Rectangle {
-                                    required property int index
-                                    readonly property int yr: root.calYearRangeStart + index
-                                    Layout.fillWidth: true
-                                    Layout.preferredHeight: 30
-                                    radius: 6
-                                    color: yr === root.viewYear ? root.colBlue : "transparent"
-                                    Text {
-                                        anchors.centerIn: parent
-                                        text: parent.yr
-                                        color: parent.yr === root.viewYear ? root.colBg : root.colFg
-                                        font.pixelSize: 12
-                                    }
-                                    MouseArea {
-                                        anchors.fill: parent
-                                        onClicked: { root.viewYear = parent.yr; root.viewState = "days"; }
-                                    }
-                                }
-                            }
+                // ---- Error / last update / refresh ----------------
+                Text {
+                    visible: root.printError !== ""
+                    width: parent.width
+                    text: root.printError
+                    color: root.colRed
+                    wrapMode: Text.WordWrap
+                    font.family: root.fontFamily
+                    font.pixelSize: 10
+                }
+                RowLayout {
+                    width: parent.width
+                    Text {
+                        text: root.printUpdated !== "" ? "updated " + root.printUpdated : ""
+                        color: "#7f849c"
+                        font.pixelSize: 10
+                    }
+                    Item { Layout.fillWidth: true }
+                    Text {
+                        text: "󰑐"
+                        color: root.colBlue
+                        font.family: root.fontFamily
+                        font.pixelSize: 12
+                        MouseArea {
+                            anchors.fill: parent
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: printProc.running = true
                         }
                     }
                 }
             }
         }
+    }
+
+    // ---------------- Caelestia-style overlays ----------------
+    // Left dock + big corner clock + the dock-anchored popups. All share the
+    // same Mocha palette the bar uses; the popups anchor to the dock (live
+    // `anchor.window`, same pattern as printPopup above).
+
+    Dock {
+        id: dockPanel
+        colBg: root.colBg
+        colFg: root.colFg
+        colBlue: root.colBlue
+        colRed: root.colRed
+        fontFamily: root.fontFamily
+
+        dashboard: dashboardPanel
+        notifications: notificationPanel
+        inspector: windowInspectorPanel
+    }
+
+    BigClock {
+        id: bigClockPanel
+        colBg: root.colBg
+        colFg: root.colFg
+        colBlue: root.colBlue
+        fontFamily: root.fontFamily
+    }
+
+    Dashboard {
+        id: dashboardPanel
+        colBg: root.colBg
+        colFg: root.colFg
+        colBlue: root.colBlue
+        colGreen: root.colGreen
+        colRed: root.colRed
+        fontFamily: root.fontFamily
+
+        anchorWindow: dockPanel
+
+        cpuUsage: root.cpuUsage
+        memUsage: root.memUsage
+        tempC: root.tempC
+        sysHostname: root.sysHostname
+        sysDistro: root.sysDistro
+        sysKernel: root.sysKernel
+    }
+
+    NotificationPanel {
+        id: notificationPanel
+        colBg: root.colBg
+        colFg: root.colFg
+        colBlue: root.colBlue
+        colGreen: root.colGreen
+        colRed: root.colRed
+        fontFamily: root.fontFamily
+
+        anchorWindow: dockPanel
+    }
+
+    WindowInspector {
+        id: windowInspectorPanel
+        colBg: root.colBg
+        colFg: root.colFg
+        colBlue: root.colBlue
+        colRed: root.colRed
+        fontFamily: root.fontFamily
+
+        anchorWindow: dockPanel
     }
 
     // ---------------- Data sources ----------------
@@ -458,18 +603,6 @@ Scope {
     // Pipewire needs one of its nodes tracked to stay bound/reactive.
     PwObjectTracker {
         objects: [Pipewire.defaultAudioSink, Pipewire.defaultAudioSource]
-    }
-
-    // Clock — plain QML timer, no process spawn needed.
-    Timer {
-        interval: 1000
-        running: true
-        repeat: true
-        triggeredOnStart: true
-        onTriggered: {
-            const d = new Date();
-            root.clockText = "󰃭 " + Qt.formatDateTime(d, "dd/MM hh:mm");
-        }
     }
 
     // Exchange rate — same script you already had, run every 10 min.
@@ -613,4 +746,70 @@ Scope {
         triggeredOnStart: true
         onTriggered: netProc.running = true
     }
+
+    // Printbar — printer status via `printbar <name> --json` (AUR: printbar-bin).
+    // Configure the printer in ~/.config/printbar/config.toml, e.g.
+    //   [printer.office]  host = "192.0.2.70"   (or cups = "QueueName" for USB)
+    // Polled every 30s like the upstream widget; middle-click on the glyph
+    // forces an immediate refresh.
+    Process {
+        id: printProc
+        command: ["printbar", root.printPrinterName, "--json"]
+        stdout: StdioCollector {
+            waitForEnd: true
+            onStreamFinished: {
+                try {
+                    const d = JSON.parse(this.text.trim());
+                    if (d && d.schema_version === 1 && !d.error) {
+                        root.printReport = d;
+                        root.printStatus = d.status || "";
+                        root.printJobCount = d.jobs || 0;
+                        root.printSeverity = d.state || "ok";
+                        root.printDisplay = d.display || "";
+                        root.printError = "";
+                        root.printUpdated = Qt.formatTime(new Date(), "HH:mm");
+                    } else if (d && d.error && d.error.message) {
+                        // Keep last-good data on screen; just record the reason.
+                        root.printError = d.error.message;
+                    }
+                } catch (e) {
+                    if (root.printError === "")
+                        root.printError = "printbar returned unparseable output";
+                }
+            }
+        }
+    }
+    Timer {
+        interval: 30000
+        running: true
+        repeat: true
+        triggeredOnStart: true
+        onTriggered: printProc.running = true
+    }
+
+    // System identity — one-shot at startup (Dashboard's Performance tab).
+    // `hostname` isn't installed everywhere (this Arch box lacks it), so fall
+    // back to /etc/hostname. Keyed lines keep the parsing order-independent.
+    Process {
+        id: sysInfoProc
+        running: true
+        command: ["sh", "-c",
+            "echo host=$(hostname 2>/dev/null || cat /etc/hostname); "
+            + "grep -m1 '^PRETTY_NAME=' /etc/os-release; "
+            + "echo kernel=$(uname -r)"]
+        stdout: StdioCollector {
+            waitForEnd: true
+            onStreamFinished: {
+                for (const line of this.text.trim().split("\n")) {
+                    if (line.startsWith("host="))
+                        root.sysHostname = line.slice(5).trim();
+                    else if (line.startsWith("kernel="))
+                        root.sysKernel = line.slice(7).trim();
+                    else if (line.startsWith("PRETTY_NAME="))
+                        root.sysDistro = line.slice(12).trim().replace(/^"|"$/g, "");
+                }
+            }
+        }
+    }
+
 }

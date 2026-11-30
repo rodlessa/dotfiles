@@ -1,0 +1,5 @@
+[config]
+
+[templates.quickshell]
+input_path = '/home/nykot/.config/matugen/templates/quickshell-colors.json'
+output_path = '/home/nykot/.local/state/quickshell/colors.json'

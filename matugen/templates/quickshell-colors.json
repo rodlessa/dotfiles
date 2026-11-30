@@ -1,0 +1,7 @@
+{
+  "colBg": "{{colors.surface.default.hex}}",
+  "colFg": "{{colors.on_surface.default.hex}}",
+  "colBlue": "{{colors.primary.default.hex}}",
+  "colGreen": "{{colors.tertiary.default.hex}}",
+  "colRed": "{{colors.error.default.hex}}"
+}

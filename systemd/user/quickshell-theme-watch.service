@@ -1,0 +1,13 @@
+[Unit]
+Description=Per-wallpaper Quickshell theme watcher (waywallen -> matugen)
+Documentation=file:%h/.config/waywallen/theme-watch.sh
+After=graphical-session.target
+
+[Service]
+Type=simple
+ExecStart=%h/.config/waywallen/theme-watch.sh
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=default.target

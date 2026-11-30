@@ -15,6 +15,11 @@ hl.bind(mainMod .. "+P", hl.dsp.window.pseudo())
 hl.bind(mainMod .. "+J", hl.dsp.layout("togglesplit"))
 hl.bind(mainMod .. "+F", hl.dsp.window.fullscreen())
 
+-- Quickshell dock popups
+hl.bind(mainMod .. "+D", hl.dsp.exec_cmd("qs ipc call zeru.dashboard toggle"))
+hl.bind(mainMod .. "+N", hl.dsp.exec_cmd("qs ipc call zeru.notifications toggle"))
+hl.bind(mainMod .. "+I", hl.dsp.exec_cmd("qs ipc call zeru.inspector toggle"))
+
 -- Move focus
 hl.bind(mainMod .. "+left", hl.dsp.focus({ direction = "left" }))
 hl.bind(mainMod .. "+right", hl.dsp.focus({ direction = "right" }))
