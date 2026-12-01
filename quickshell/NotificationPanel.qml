@@ -330,6 +330,22 @@ Item {
             border.color: root.colBlue
             border.width: 2
 
+            Rectangle {
+                anchors.top: parent.top
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.topMargin: 3
+                anchors.leftMargin: 14
+                anchors.rightMargin: 14
+                height: 1
+                radius: 0.5
+                gradient: Gradient {
+                    orientation: Gradient.Horizontal
+                    GradientStop { position: 0.0; color: "transparent" }
+                    GradientStop { position: 0.5; color: Qt.rgba(1, 1, 1, 0.12) }
+                    GradientStop { position: 1.0; color: "transparent" }
+                }
+            }
             opacity: Math.min(1, Math.max(0, root.panelAnim))
             scale: 0.88 + 0.12 * root.panelAnim
             transformOrigin: Item.TopRight

@@ -99,6 +99,7 @@ Scope {
     property string printError: ""
     property bool printPopupOpen: false
     property string printUpdated: ""
+    property real printSpinAngle: 0
 
     readonly property bool printUrgent: root.printSeverity === "critical"
         || root.printSeverity === "offline" || root.printSeverity === "error"
@@ -225,10 +226,21 @@ Scope {
                         Repeater {
                             model: Hyprland.workspaces.values
                             delegate: Item {
+                                id: wsItem
                                 required property var modelData
                                 readonly property bool active: Hyprland.focusedWorkspace?.id === modelData.id
+                                readonly property bool occupied: modelData.toplevels
+                                    ? modelData.toplevels.values.length > 0 : false
                                 implicitWidth: label.implicitWidth + 14
                                 implicitHeight: 26
+
+                                Rectangle {
+                                    anchors.fill: parent
+                                    radius: 6
+                                    color: Qt.rgba(1, 1, 1, 0.08)
+                                    opacity: (wsMouse.containsMouse && !wsItem.active) ? 1 : 0
+                                    Behavior on opacity { NumberAnimation { duration: 120; easing.type: Easing.OutCubic } }
+                                }
 
                                 Text {
                                     id: label
@@ -239,8 +251,22 @@ Scope {
                                     font.pixelSize: root.fontSize
                                     Behavior on color { ColorAnimation { duration: 140 } }
                                 }
+
+                                Rectangle {
+                                    anchors.horizontalCenter: parent.horizontalCenter
+                                    anchors.bottom: parent.bottom
+                                    anchors.bottomMargin: 1
+                                    width: 3
+                                    height: 3
+                                    radius: 1.5
+                                    visible: modelData.urgent || wsItem.occupied
+                                    color: modelData.urgent ? root.colRed : root.colBlue
+                                }
+
                                 MouseArea {
+                                    id: wsMouse
                                     anchors.fill: parent
+                                    hoverEnabled: true
                                     cursorShape: Qt.PointingHandCursor
                                     onClicked: Hyprland.dispatch("hl.dsp.focus({workspace = " + modelData.id + "})")
                                 }
@@ -268,20 +294,34 @@ Scope {
                     font.pixelSize: root.fontSize
                 }
 
-                Text {
-                    readonly property var sink: Pipewire.defaultAudioSink
-                    text: {
-                        if (!sink || !sink.audio) return "";
-                        const pct = Math.round(sink.audio.volume * 100) + "%";
-                        return (sink.audio.muted ? "\uF026 " : "\uF028 ") + pct;
-                    }
-                    color: root.colFg
-                    font.family: root.fontFamily
-                    font.pixelSize: root.fontSize
+                Item {
+                    id: audioReadout
+                    implicitWidth: audioText.implicitWidth + 10
+                    implicitHeight: 26
 
+                    Rectangle {
+                        anchors.fill: parent
+                        radius: 6
+                        color: Qt.rgba(root.colFg.r, root.colFg.g, root.colFg.b, 0.10)
+                        opacity: audioHover.hovered ? 1 : 0
+                        Behavior on opacity { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
+                    }
+                    Text {
+                        id: audioText
+                        anchors.centerIn: parent
+                        readonly property var sink: Pipewire.defaultAudioSink
+                        text: {
+                            if (!sink || !sink.audio) return "";
+                            const pct = Math.round(sink.audio.volume * 100) + "%";
+                            return (sink.audio.muted ? "\uF026 " : "\uF028 ") + pct;
+                        }
+                        color: root.colFg
+                        font.family: root.fontFamily
+                        font.pixelSize: root.fontSize
+                    }
+                    HoverHandler { id: audioHover }
                     MouseArea {
                         anchors.fill: parent
-                        anchors.margins: -4
                         cursorShape: Qt.PointingHandCursor
                         onClicked: audioPanel.toggle()
                     }
@@ -324,8 +364,16 @@ Scope {
                 // opens the printer web panel (EWS), middle click refreshes.
                 Item {
                     id: printArea
-                    implicitWidth: printGlyph.implicitWidth
+                    implicitWidth: printGlyph.implicitWidth + 10
                     implicitHeight: 26
+
+                    Rectangle {
+                        anchors.fill: parent
+                        radius: 6
+                        color: Qt.rgba(root.colFg.r, root.colFg.g, root.colFg.b, 0.10)
+                        opacity: printMouse.containsMouse ? 1 : 0
+                        Behavior on opacity { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
+                    }
 
                     Text {
                         id: printGlyph
@@ -339,7 +387,9 @@ Scope {
                     }
 
                     MouseArea {
+                        id: printMouse
                         anchors.fill: parent
+                        hoverEnabled: true
                         cursorShape: Qt.PointingHandCursor
                         acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
                         onClicked: (mouse) => {
@@ -505,6 +555,7 @@ Scope {
                                 anchors.left: parent.left
                                 anchors.verticalCenter: parent.verticalCenter
                                 width: parent.width * (parent.parent.lvl / 100)
+                                Behavior on width { NumberAnimation { duration: 240; easing.type: Easing.OutCubic } }
                                 height: parent.height - 2
                                 radius: 3
                                 color: root.colBlue
@@ -595,10 +646,24 @@ Scope {
                         color: root.colBlue
                         font.family: root.fontFamily
                         font.pixelSize: 12
+                        rotation: root.printSpinAngle
+                        NumberAnimation {
+                            id: printSpin
+                            target: root
+                            property: "printSpinAngle"
+                            from: 0
+                            to: 360
+                            duration: 450
+                            easing.type: Easing.OutCubic
+                        }
                         MouseArea {
                             anchors.fill: parent
                             cursorShape: Qt.PointingHandCursor
-                            onClicked: printProc.running = true
+                            onClicked: {
+                                root.printSpinAngle = 0
+                                printSpin.restart()
+                                printProc.running = true
+                            }
                         }
                     }
                 }

@@ -33,6 +33,8 @@ PanelWindow {
     exclusiveZone: 0
 
     property string hhmm: ""
+    property real tickOpacity: 1
+    property real tickY: 0
     property string ampm: ""
     property string monthName: ""
     property string dayNum: ""
@@ -56,6 +58,20 @@ PanelWindow {
         }
     }
 
+    // Minute rollover cue: a brief, quiet dip + nudge when hh:mm changes.
+    Connections {
+        target: clockWin
+        function onHhmmChanged() { minuteTick.restart() }
+    }
+    ParallelAnimation {
+        id: minuteTick
+        NumberAnimation { target: clockWin; property: "tickY"; from: -4; to: 0; duration: 180; easing.type: Easing.OutCubic }
+        SequentialAnimation {
+            NumberAnimation { target: clockWin; property: "tickOpacity"; from: 1; to: 0.6; duration: 70; easing.type: Easing.OutCubic }
+            NumberAnimation { target: clockWin; property: "tickOpacity"; from: 0.6; to: 1; duration: 110; easing.type: Easing.OutCubic }
+        }
+    }
+
     Item {
         id: clockArea
         implicitWidth: timeCol.implicitWidth
@@ -74,11 +90,14 @@ PanelWindow {
                 transformOrigin: Item.Left
                 Behavior on scale { SpringAnimation { spring: 4.5; damping: 0.32; epsilon: 0.004 } }
                 Text {
+                    id: timeText
                     text: clockWin.hhmm
                     color: clockWin.colFg
                     font.family: clockWin.fontFamily
                     font.pixelSize: 46
                     font.bold: true
+                    opacity: clockWin.tickOpacity
+                    transform: Translate { y: clockWin.tickY }
                 }
                 Text {
                     text: clockWin.ampm

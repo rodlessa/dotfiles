@@ -47,6 +47,7 @@ PopupWindow {
     property string svcLlmRouter: "unknown"
     property string svcHermes: "unknown"
     property string svcOpenclaw: "unknown"
+    property string restartingUnit: ""
     property string ollamaModel: ""
     property string ollamaSize: ""
 
@@ -59,9 +60,12 @@ PopupWindow {
              : state === "failed" ? "failed" : "inactive"
     }
     function restartService(unit) {
+        dash.restartingUnit = unit
+        restartClear.restart()
         serviceRestartProc.command = ["systemctl", "--user", "restart", unit]
         serviceRestartProc.running = true
     }
+    Timer { id: restartClear; interval: 2000; onTriggered: dash.restartingUnit = "" }
 
     // Gauge visibility (Performance tab). Each gauge has its own switch and
     // all four start on; the switch stays visible when its gauge is hidden.
@@ -307,6 +311,23 @@ PopupWindow {
         border.color: dash.colBlue
         border.width: 2
 
+        Rectangle {
+            anchors.top: parent.top
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.topMargin: 3
+            anchors.leftMargin: 14
+            anchors.rightMargin: 14
+            height: 1
+            radius: 0.5
+            gradient: Gradient {
+                orientation: Gradient.Horizontal
+                GradientStop { position: 0.0; color: "transparent" }
+                GradientStop { position: 0.5; color: Qt.rgba(1, 1, 1, 0.12) }
+                GradientStop { position: 1.0; color: "transparent" }
+            }
+        }
+
         opacity: Math.min(1, Math.max(0, dash.animIn))
         scale: 0.88 + 0.12 * dash.animIn
         transformOrigin: Item.TopRight
@@ -374,6 +395,8 @@ PopupWindow {
                         font.pixelSize: 12
                         Layout.preferredWidth: 16
                         horizontalAlignment: Text.AlignHCenter
+                        rotation: dash.gaugeConfigOpen ? 90 : 0
+                        Behavior on rotation { NumberAnimation { duration: 200; easing.type: Easing.OutCubic } }
                         Behavior on color { ColorAnimation { duration: 140 } }
                         MouseArea {
                             anchors.fill: parent
@@ -460,11 +483,22 @@ PopupWindow {
                                 spacing: 6
 
                                 Rectangle {
+                                    id: statusDot
                                     width: 7
                                     height: 7
                                     radius: 4
-                                    color: dash.svcColor(modelData.state)
+                                    color: dash.restartingUnit === modelData.unit
+                                        ? dash.colBlue : dash.svcColor(modelData.state)
+                                    Behavior on color { ColorAnimation { duration: 200 } }
                                     Layout.alignment: Qt.AlignVCenter
+
+                                    SequentialAnimation {
+                                        running: dash.restartingUnit === modelData.unit
+                                        loops: Animation.Infinite
+                                        NumberAnimation { target: statusDot; property: "opacity"; from: 1.0; to: 0.35; duration: 500; easing.type: Easing.InOutSine }
+                                        NumberAnimation { target: statusDot; property: "opacity"; from: 0.35; to: 1.0; duration: 500; easing.type: Easing.InOutSine }
+                                        onRunningChanged: if (!running) statusDot.opacity = 1
+                                    }
                                 }
                                 Text {
                                     text: modelData.label
@@ -565,98 +599,136 @@ PopupWindow {
                 Behavior on scale { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
                 spacing: 10
 
-                RowLayout {
+                Item {
                     Layout.fillWidth: true
-                    spacing: 10
+                    implicitHeight: mediaHeader.implicitHeight
                     visible: !!dash.player
 
                     Rectangle {
-                        id: albumArt
-                        Layout.preferredWidth: 64
-                        Layout.preferredHeight: 64
-                        radius: 8
-                        color: Qt.rgba(1, 1, 1, 0.08)
-                        clip: true
-                        scale: albumArt.pulse
-                        property real pulse: 1
-                        SequentialAnimation {
-                            running: !!dash.player && dash.player.isPlaying
-                                && dash.open && dash.tabIndex === 1
-                            loops: Animation.Infinite
-                            NumberAnimation { target: albumArt; property: "pulse"; from: 1.0; to: 1.035; duration: 1350; easing.type: Easing.InOutSine }
-                            NumberAnimation { target: albumArt; property: "pulse"; from: 1.035; to: 1.0; duration: 1350; easing.type: Easing.InOutSine }
-                            onRunningChanged: if (!running) albumArt.pulse = 1
-                        }
-                        Image {
-                            anchors.fill: parent
-                            visible: dash.player && dash.player.trackArtUrl !== ""
-                            source: dash.player ? dash.player.trackArtUrl : ""
-                            fillMode: Image.PreserveAspectCrop
-                        }
-                        Text {
-                            anchors.centerIn: parent
-                            visible: !dash.player || dash.player.trackArtUrl === ""
-                            text: "♫"
-                            color: dash.colMuted
-                            font.family: dash.fontFamily
-                            font.pixelSize: 22
-                        }
+                        anchors.fill: mediaHeader
+                        anchors.margins: -6
+                        radius: 10
+                        color: Qt.rgba(dash.colBlue.r, dash.colBlue.g, dash.colBlue.b, 0.10)
+                        opacity: (dash.player && dash.player.isPlaying) ? 1 : 0
+                        Behavior on opacity { NumberAnimation { duration: 450; easing.type: Easing.OutCubic } }
                     }
 
-                    ColumnLayout {
-                        Layout.fillWidth: true
-                        spacing: 2
-                        Text {
-                            text: dash.player ? (dash.player.trackTitle || "Unknown title") : "Nothing playing"
-                            color: dash.colFg
-                            font.family: dash.fontFamily
-                            font.bold: true
-                            font.pixelSize: 12
-                            elide: Text.ElideRight
-                            Layout.fillWidth: true
+                    RowLayout {
+                        id: mediaHeader
+                        width: parent.width
+                        spacing: 10
+
+                        Rectangle {
+                            id: albumArt
+                            Layout.preferredWidth: 64
+                            Layout.preferredHeight: 64
+                            radius: 8
+                            color: Qt.rgba(1, 1, 1, 0.08)
+                            clip: true
+                            scale: albumArt.pulse
+                            property real pulse: 1
+                            SequentialAnimation {
+                                running: !!dash.player && dash.player.isPlaying
+                                    && dash.open && dash.tabIndex === 1
+                                loops: Animation.Infinite
+                                NumberAnimation { target: albumArt; property: "pulse"; from: 1.0; to: 1.035; duration: 1350; easing.type: Easing.InOutSine }
+                                NumberAnimation { target: albumArt; property: "pulse"; from: 1.035; to: 1.0; duration: 1350; easing.type: Easing.InOutSine }
+                                onRunningChanged: if (!running) albumArt.pulse = 1
+                            }
+                            Image {
+                                anchors.fill: parent
+                                visible: dash.player && dash.player.trackArtUrl !== ""
+                                source: dash.player ? dash.player.trackArtUrl : ""
+                                fillMode: Image.PreserveAspectCrop
+                            }
+                            Text {
+                                anchors.centerIn: parent
+                                visible: !dash.player || dash.player.trackArtUrl === ""
+                                text: "♫"
+                                color: dash.colMuted
+                                font.family: dash.fontFamily
+                                font.pixelSize: 22
+                            }
                         }
-                        Text {
-                            text: dash.player ? (dash.player.trackArtist || "") : ""
-                            color: dash.colMuted
-                            font.family: dash.fontFamily
-                            font.pixelSize: 11
-                            elide: Text.ElideRight
+
+                        ColumnLayout {
                             Layout.fillWidth: true
+                            spacing: 2
+                            Text {
+                                text: dash.player ? (dash.player.trackTitle || "Unknown title") : "Nothing playing"
+                                color: dash.colFg
+                                font.family: dash.fontFamily
+                                font.bold: true
+                                font.pixelSize: 12
+                                elide: Text.ElideRight
+                                Layout.fillWidth: true
+                            }
+                            Text {
+                                text: dash.player ? (dash.player.trackArtist || "") : ""
+                                color: dash.colMuted
+                                font.family: dash.fontFamily
+                                font.pixelSize: 11
+                                elide: Text.ElideRight
+                                Layout.fillWidth: true
+                            }
                         }
                     }
                 }
 
-                // Scrub bar
+                // Scrub bar (hover-expand, visible thumb, drag to seek)
                 Item {
+                    id: scrubHost
                     Layout.fillWidth: true
-                    Layout.preferredHeight: 10
+                    Layout.preferredHeight: 14
                     visible: !!dash.player
+
+                    readonly property bool hovered: scrubMouse.containsMouse
+                    readonly property real frac: (dash.player && dash.player.length > 0)
+                        ? Math.max(0, Math.min(1, dash.displayPosition / dash.player.length)) : 0
 
                     Rectangle {
                         id: track
                         anchors.verticalCenter: parent.verticalCenter
                         width: parent.width
-                        height: 4
-                        radius: 2
+                        height: scrubHost.hovered ? 6 : 4
+                        radius: height / 2
                         color: Qt.rgba(1, 1, 1, 0.12)
+                        Behavior on height { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
 
                         Rectangle {
                             height: parent.height
-                            radius: 2
+                            radius: parent.radius
                             color: dash.colBlue
-                            width: (dash.player && dash.player.length > 0)
-                                ? parent.width * Math.min(1, dash.displayPosition / dash.player.length) : 0
+                            width: parent.width * scrubHost.frac
                         }
                     }
+
+                    Rectangle {
+                        id: scrubThumb
+                        width: 10
+                        height: 10
+                        radius: 5
+                        color: dash.colBlue
+                        anchors.verticalCenter: parent.verticalCenter
+                        x: Math.max(0, Math.min(scrubHost.width - width,
+                            scrubHost.width * scrubHost.frac - width / 2))
+                        scale: (scrubHost.hovered || scrubMouse.pressed) ? 1 : 0
+                        Behavior on scale { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
+                    }
+
                     MouseArea {
+                        id: scrubMouse
                         anchors.fill: parent
+                        hoverEnabled: true
                         enabled: dash.player && dash.player.canSeek
-                        onClicked: function(mouse) {
+                        function seekAt(px) {
                             if (!dash.player || !dash.player.length) return
-                            const frac = Math.max(0, Math.min(1, mouse.x / width))
+                            const frac = Math.max(0, Math.min(1, px / width))
                             dash.player.position = frac * dash.player.length
                             dash.syncKnownPosition()
                         }
+                        onPressed: (mouse) => seekAt(mouse.x)
+                        onPositionChanged: (mouse) => { if (pressed) seekAt(mouse.x) }
                     }
                 }
 
@@ -744,26 +816,35 @@ PopupWindow {
                 spacing: 8
 
                 // ---- Gauge visibility editor ----
-                RowLayout {
+                Item {
+                    id: cfgHost
                     Layout.fillWidth: true
-                    visible: dash.gaugeConfigOpen
-                    spacing: 4
+                    property real cfgHeight: dash.gaugeConfigOpen ? cfgRow.implicitHeight : 0
+                    Layout.preferredHeight: cfgHeight
+                    Behavior on cfgHeight { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+                    clip: true
 
-                    Text {
-                        text: "Gauges"
-                        color: dash.colMuted
-                        font.family: dash.fontFamily
-                        font.pixelSize: 9
+                    RowLayout {
+                        id: cfgRow
+                        width: parent.width
+                        spacing: 4
+
+                        Text {
+                            text: "Gauges"
+                            color: dash.colMuted
+                            font.family: dash.fontFamily
+                            font.pixelSize: 9
+                        }
+                        Item { Layout.fillWidth: true }
+                        MiniSwitch { checked: dash.cpuUsageOn; accent: dash.colBlue; onToggled: dash.cpuUsageOn = !dash.cpuUsageOn }
+                        Text { text: "CPU"; color: dash.colMuted; font.family: dash.fontFamily; font.pixelSize: 9 }
+                        MiniSwitch { checked: dash.cpuTempOn; accent: dash.colBlue; onToggled: dash.cpuTempOn = !dash.cpuTempOn }
+                        Text { text: "CPU°C"; color: dash.colMuted; font.family: dash.fontFamily; font.pixelSize: 9 }
+                        MiniSwitch { checked: dash.gpuUsageOn; accent: dash.colBlue; onToggled: dash.gpuUsageOn = !dash.gpuUsageOn }
+                        Text { text: "GPU"; color: dash.colMuted; font.family: dash.fontFamily; font.pixelSize: 9 }
+                        MiniSwitch { checked: dash.gpuTempOn; accent: dash.colBlue; onToggled: dash.gpuTempOn = !dash.gpuTempOn }
+                        Text { text: "GPU°C"; color: dash.colMuted; font.family: dash.fontFamily; font.pixelSize: 9 }
                     }
-                    Item { Layout.fillWidth: true }
-                    MiniSwitch { checked: dash.cpuUsageOn; accent: dash.colBlue; onToggled: dash.cpuUsageOn = !dash.cpuUsageOn }
-                    Text { text: "CPU"; color: dash.colMuted; font.family: dash.fontFamily; font.pixelSize: 9 }
-                    MiniSwitch { checked: dash.cpuTempOn; accent: dash.colBlue; onToggled: dash.cpuTempOn = !dash.cpuTempOn }
-                    Text { text: "CPU°C"; color: dash.colMuted; font.family: dash.fontFamily; font.pixelSize: 9 }
-                    MiniSwitch { checked: dash.gpuUsageOn; accent: dash.colBlue; onToggled: dash.gpuUsageOn = !dash.gpuUsageOn }
-                    Text { text: "GPU"; color: dash.colMuted; font.family: dash.fontFamily; font.pixelSize: 9 }
-                    MiniSwitch { checked: dash.gpuTempOn; accent: dash.colBlue; onToggled: dash.gpuTempOn = !dash.gpuTempOn }
-                    Text { text: "GPU°C"; color: dash.colMuted; font.family: dash.fontFamily; font.pixelSize: 9 }
                 }
 
                 RowLayout {
