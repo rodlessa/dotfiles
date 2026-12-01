@@ -67,6 +67,94 @@ PopupWindow {
     }
     Timer { id: restartClear; interval: 2000; onTriggered: dash.restartingUnit = "" }
 
+    // ---- Usage tracker ----
+    // Claude values are manual/seeded and display-only; OpenCode is polled
+    // from the real experimental usage endpoint and shows "not linked" until
+    // the location is paired with an OpenCode Console workspace.
+    property var usageState: ({})
+    property int usageTick: 0
+    property string ocStatus: "checking"
+    property var ocMeters: null
+
+    function fmtReset(ms) {
+        if (!ms || ms <= Date.now()) return "may have reset"
+        const s = Math.floor((ms - Date.now()) / 1000)
+        const d = Math.floor(s / 86400)
+        const h = Math.floor((s % 86400) / 3600)
+        const m = Math.floor((s % 3600) / 60)
+        if (d > 0) return d + "d " + h + "h"
+        if (h > 0) return h + "h " + m + "m"
+        if (m > 0) return m + "m"
+        return "<1m"
+    }
+
+    FileView {
+        id: usageTrackerFile
+        path: Quickshell.env("HOME") + "/.local/state/quickshell/usage_tracker.json"
+        watchChanges: true
+        onFileChanged: reload()
+        onLoaded: {
+            try {
+                dash.usageState = JSON.parse(text())
+            } catch (e) {
+                console.warn("Dashboard.qml: failed to parse usage_tracker.json:", e)
+                dash.usageState = ({})
+            }
+        }
+    }
+
+    Timer {
+        interval: 30000
+        running: dash.open
+        repeat: true
+        triggeredOnStart: true
+        onTriggered: dash.usageTick++
+    }
+
+    Process {
+        id: ocUsageProc
+        command: ["opencode", "api", "experimental.usage.limits"]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                const raw = this.text.trim()
+                if (raw === "") { dash.ocStatus = "error"; dash.ocMeters = null; return }
+                try {
+                    const obj = JSON.parse(raw)
+                    if (!obj || !obj.data) {
+                        dash.ocStatus = "notlinked"
+                        dash.ocMeters = null
+                        return
+                    }
+                    const go = obj.data.go
+                    if (!go) {
+                        dash.ocStatus = "linked"
+                        dash.ocMeters = null
+                        return
+                    }
+                    dash.ocMeters = {
+                        rolling: { usedPct: go.rolling ? go.rolling.percent : 0,
+                                   resetsAt: go.rolling ? go.rolling.resetsAt : 0 },
+                        weekly:  { usedPct: go.weekly ? go.weekly.percent : 0,
+                                   resetsAt: go.weekly ? go.weekly.resetsAt : 0 },
+                        monthly: { usedPct: go.monthly ? go.monthly.percent : 0,
+                                   resetsAt: go.monthly ? go.monthly.resetsAt : 0 }
+                    }
+                    dash.ocStatus = "linked"
+                } catch (e) {
+                    dash.ocStatus = "error"
+                    dash.ocMeters = null
+                }
+            }
+        }
+    }
+    Timer {
+        interval: 60000
+        running: dash.open
+        repeat: true
+        triggeredOnStart: true
+        onTriggered: ocUsageProc.running = true
+    }
+
     // Gauge visibility (Performance tab). Each gauge has its own switch and
     // all four start on; the switch stays visible when its gauge is hidden.
     property bool cpuUsageOn: true
@@ -558,6 +646,152 @@ PopupWindow {
                                 font.pixelSize: 9
                                 Layout.fillWidth: true
                                 elide: Text.ElideRight
+                            }
+                        }
+                    }
+                }
+
+                // ---- Usage (manual Claude seed, live OpenCode poll) ----
+                Rectangle {
+                    Layout.fillWidth: true
+                    radius: 8
+                    color: Qt.rgba(1, 1, 1, 0.05)
+                    implicitHeight: usageCol.implicitHeight + 16
+
+                    ColumnLayout {
+                        id: usageCol
+                        anchors.fill: parent
+                        anchors.margins: 8
+                        spacing: 4
+
+                        Text {
+                            text: "Usage"
+                            color: dash.colMuted
+                            font.family: dash.fontFamily
+                            font.pixelSize: 9
+                            font.bold: true
+                        }
+
+                        Repeater {
+                            model: [
+                                { label: "Session", key: "session" },
+                                { label: "Week", key: "week" }
+                            ]
+                            delegate: RowLayout {
+                                required property var modelData
+                                readonly property var entry: dash.usageState && dash.usageState.claude
+                                    ? dash.usageState.claude[modelData.key] : null
+                                Layout.fillWidth: true
+                                spacing: 6
+
+                                Text {
+                                    text: modelData.label
+                                    color: dash.colMuted
+                                    font.family: dash.fontFamily
+                                    font.pixelSize: 9
+                                    Layout.preferredWidth: 46
+                                }
+                                Rectangle {
+                                    Layout.fillWidth: true
+                                    height: 4
+                                    radius: 2
+                                    color: Qt.rgba(1, 1, 1, 0.08)
+                                    Rectangle {
+                                        width: parent.width * Math.min(1, Math.max(0,
+                                            (entry && entry.usedPct !== undefined ? entry.usedPct : 0) / 100))
+                                        height: parent.height
+                                        radius: 2
+                                        color: dash.colBlue
+                                    }
+                                }
+                                Text {
+                                    text: entry && entry.usedPct !== undefined ? entry.usedPct + "%" : "—"
+                                    color: dash.colFg
+                                    font.family: dash.fontFamily
+                                    font.pixelSize: 9
+                                    Layout.preferredWidth: 28
+                                    horizontalAlignment: Text.AlignRight
+                                }
+                                Text {
+                                    text: {
+                                        dash.usageTick
+                                        return entry && entry.resetsAt ? dash.fmtReset(entry.resetsAt) : "—"
+                                    }
+                                    color: dash.colMuted
+                                    font.family: dash.fontFamily
+                                    font.pixelSize: 8
+                                    Layout.preferredWidth: 68
+                                    horizontalAlignment: Text.AlignRight
+                                    elide: Text.ElideRight
+                                }
+                            }
+                        }
+
+                        Text {
+                            visible: dash.ocStatus !== "linked" || !dash.ocMeters
+                            text: dash.ocStatus === "notlinked" ? "OpenCode: not linked — run opencode pair"
+                                : dash.ocStatus === "checking" ? "OpenCode: checking…"
+                                : dash.ocStatus === "error" ? "OpenCode: status unavailable"
+                                : "OpenCode: linked — no Go meters reported"
+                            color: dash.colMuted
+                            font.family: dash.fontFamily
+                            font.pixelSize: 8
+                            Layout.fillWidth: true
+                            elide: Text.ElideRight
+                        }
+                        Repeater {
+                            model: dash.ocStatus === "linked" && dash.ocMeters
+                                ? [
+                                    { label: "Rolling", key: "rolling" },
+                                    { label: "Weekly", key: "weekly" },
+                                    { label: "Monthly", key: "monthly" }
+                                  ] : []
+                            delegate: RowLayout {
+                                required property var modelData
+                                readonly property var entry: dash.ocMeters ? dash.ocMeters[modelData.key] : null
+                                Layout.fillWidth: true
+                                spacing: 6
+
+                                Text {
+                                    text: modelData.label
+                                    color: dash.colMuted
+                                    font.family: dash.fontFamily
+                                    font.pixelSize: 9
+                                    Layout.preferredWidth: 46
+                                }
+                                Rectangle {
+                                    Layout.fillWidth: true
+                                    height: 4
+                                    radius: 2
+                                    color: Qt.rgba(1, 1, 1, 0.08)
+                                    Rectangle {
+                                        width: parent.width * Math.min(1, Math.max(0,
+                                            (entry && entry.usedPct !== undefined ? entry.usedPct : 0) / 100))
+                                        height: parent.height
+                                        radius: 2
+                                        color: dash.colBlue
+                                    }
+                                }
+                                Text {
+                                    text: entry && entry.usedPct !== undefined ? Math.round(entry.usedPct) + "%" : "—"
+                                    color: dash.colFg
+                                    font.family: dash.fontFamily
+                                    font.pixelSize: 9
+                                    Layout.preferredWidth: 28
+                                    horizontalAlignment: Text.AlignRight
+                                }
+                                Text {
+                                    text: {
+                                        dash.usageTick
+                                        return entry && entry.resetsAt ? dash.fmtReset(entry.resetsAt) : "—"
+                                    }
+                                    color: dash.colMuted
+                                    font.family: dash.fontFamily
+                                    font.pixelSize: 8
+                                    Layout.preferredWidth: 68
+                                    horizontalAlignment: Text.AlignRight
+                                    elide: Text.ElideRight
+                                }
                             }
                         }
                     }
