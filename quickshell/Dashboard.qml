@@ -802,19 +802,6 @@ PopupWindow {
                         }
 
                         Text {
-                            visible: dash.ocStatus !== "linked" || !dash.ocMeters
-                            text: dash.ocStatus === "notlinked" ? "OpenCode: not linked — run opencode pair"
-                                : dash.ocStatus === "checking" ? "OpenCode: checking…"
-                                : dash.ocStatus === "error" ? "OpenCode: status unavailable"
-                                : "OpenCode: linked — no Go meters reported"
-                            color: dash.colMuted
-                            font.family: dash.fontFamily
-                            font.pixelSize: 8
-                            Layout.fillWidth: true
-                            elide: Text.ElideRight
-                        }
-
-                        Text {
                             visible: dash.ocStatus === "linked" && dash.ocMeters
                             text: "OpenCode"
                             color: dash.colMuted
