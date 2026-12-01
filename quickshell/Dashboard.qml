@@ -12,6 +12,7 @@ import Quickshell.Wayland
 import Quickshell.Hyprland
 import Quickshell.Io
 import Quickshell.Services.Mpris
+import "ClaudeUsage.js" as ClaudeUsage
 
 PopupWindow {
     id: dash
@@ -75,6 +76,7 @@ PopupWindow {
     property int usageTick: 0
     property string ocStatus: "checking"
     property var ocMeters: null
+    property string usageFilePath: Quickshell.env("HOME") + "/.local/state/quickshell/usage_tracker.json"
 
     function fmtReset(ms) {
         if (!ms || ms <= Date.now()) return "may have reset"
@@ -104,27 +106,10 @@ PopupWindow {
     function usageWarn(pct) { return pct >= 70 && pct < 90 }
     function usageAlarm(pct) { return pct >= 90 }
 
-    // JS Date.getDay(): 0 = Sunday, 1 = Monday, ... matches the JSON anchor.
-    // Returns the next local occurrence at or after now.
-    function nextWeeklyReset(weekday, hour, minute) {
-        const now = new Date()
-        const d = new Date(now.getFullYear(), now.getMonth(), now.getDate(), hour, minute, 0, 0)
-        let add = (weekday - d.getDay() + 7) % 7
-        if (add === 0 && d.getTime() < now.getTime()) add = 7
-        d.setDate(d.getDate() + add)
-        return d.getTime()
-    }
-    function weeklyResetMs() {
-        const w = dash.claudeEntry("week")
-        if (!w || w.anchorWeekday === undefined) return 0
-        return dash.nextWeeklyReset(w.anchorWeekday,
-            w.anchorHour !== undefined ? w.anchorHour : 0,
-            w.anchorMinute !== undefined ? w.anchorMinute : 0)
-    }
 
     FileView {
         id: usageTrackerFile
-        path: Quickshell.env("HOME") + "/.local/state/quickshell/usage_tracker.json"
+        path: dash.usageFilePath
         watchChanges: true
         onFileChanged: reload()
         onLoaded: {
@@ -132,7 +117,7 @@ PopupWindow {
                 dash.usageState = JSON.parse(text())
             } catch (e) {
                 console.warn("Dashboard.qml: failed to parse usage_tracker.json:", e)
-                dash.usageState = ({})
+                // Keep the previous values rather than blanking the gauges.
             }
         }
     }
@@ -187,6 +172,41 @@ PopupWindow {
         repeat: true
         triggeredOnStart: true
         onTriggered: ocUsageProc.running = true
+    }
+
+    // ---- Live Claude usage (claude -p "/usage", every 10 min) ----
+    // Slash commands are handled before the model, so this costs process
+    // spawn time, not model usage. Failures leave the last JSON untouched.
+    Process {
+        id: claudeUsageProc
+        command: ["timeout", "15", "claude", "-p", "/usage"]
+        stdout: StdioCollector {
+            waitForEnd: true
+            onStreamFinished: {
+                const parsed = ClaudeUsage.parseClaudeUsage(this.text, Date.now())
+                if (!parsed) {
+                    console.warn("Dashboard.qml: claude -p /usage parse failed; keeping last values")
+                    return
+                }
+                const oc = dash.usageState && dash.usageState.opencode
+                    ? dash.usageState.opencode : ({ linked: false })
+                const payload = ({ claude: parsed, opencode: oc })
+                const json = JSON.stringify(payload)
+                // Atomic replace so watchChanges never reads a partial file.
+                claudeUsageWriter.command = ["sh", "-c",
+                    "printf '%s' '" + json + "' > '" + dash.usageFilePath + ".tmp'"
+                    + " && mv '" + dash.usageFilePath + ".tmp' '" + dash.usageFilePath + "'"]
+                claudeUsageWriter.running = true
+            }
+        }
+    }
+    Process { id: claudeUsageWriter }
+    Timer {
+        interval: 600000
+        running: dash.open
+        repeat: true
+        triggeredOnStart: true
+        onTriggered: claudeUsageProc.running = true
     }
 
     // Gauge visibility (Performance tab). Each gauge has its own switch and
@@ -750,7 +770,8 @@ PopupWindow {
                                     unit: "%"
                                     subtitle: {
                                         dash.usageTick
-                                        return dash.fmtReset(dash.weeklyResetMs())
+                                        const e = dash.claudeEntry("week")
+                                        return e && e.resetsAt ? dash.fmtGaugeReset(e.resetsAt) : "—"
                                     }
                                     warn: dash.usageWarn(dash.claudePct("week"))
                                     alarm: dash.usageAlarm(dash.claudePct("week"))
