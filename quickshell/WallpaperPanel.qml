@@ -1,0 +1,262 @@
+//
+// WallpaperPanel.qml — wallpaper/theme picker. Lists waywallen's library from
+// its sqlite DB, shows each item's stored preview thumbnail, and switches the
+// active wallpaper through waywallen's D-Bus ApplyById (which in turn drives
+// the existing theme-watch → matugen pipeline).
+//
+
+import QtQuick
+import QtQuick.Layouts
+import Quickshell
+import Quickshell.Wayland
+import Quickshell.Io
+
+PopupWindow {
+    id: wallpapers
+
+    property color colBg
+    property color colFg
+    property color colBlue
+    property color colRed
+    property color colMuted: "#7f849c"
+    property string fontFamily
+
+    property var anchorWindow: null
+    property bool open: false
+
+    property real animIn: 0
+    property bool closing: false
+    Behavior on animIn { SpringAnimation { spring: 4.5; damping: 0.32; epsilon: 0.004 } }
+    visible: open || closing
+    onOpenChanged: {
+        if (wallpapers.open) {
+            wallpapers.closing = false
+            wallpapers.animIn = 1
+            wallpapers.refresh()
+        } else {
+            wallpapers.animIn = 0
+            wallpapers.closing = true
+            closeTimer.restart()
+        }
+    }
+    Timer { id: closeTimer; interval: 340; onTriggered: wallpapers.closing = false }
+
+    function toggle() { wallpapers.open = !wallpapers.open }
+    function close() { wallpapers.open = false }
+
+    IpcHandler {
+        target: "zeru.wallpaper"
+        function open(): void { wallpapers.open = true }
+        function close(): void { wallpapers.close() }
+        function toggle(): void { wallpapers.toggle() }
+    }
+
+    anchor.window: anchorWindow
+    anchor.rect.x: anchorWindow ? anchorWindow.width - implicitWidth - 12 : 0
+    anchor.rect.y: anchorWindow ? anchorWindow.height : 0
+    anchor.adjustment: PopupAdjustment.SlideX
+    implicitWidth: 520
+    implicitHeight: col.implicitHeight + 28
+    color: "transparent"
+
+    property var items: []
+    property string currentId: ""
+
+    function refresh() {
+        listProc.running = true
+        currentProc.running = true
+    }
+
+    function applyWallpaper(id) {
+        wallpapers.currentId = id
+        applyProc.command = ["busctl", "--user", "call",
+            "org.waywallen.waywallen.Daemon", "/org/waywallen/waywallen/Daemon",
+            "org.waywallen.waywallen.Daemon1", "ApplyById", "s", id]
+        applyProc.running = true
+    }
+
+    Process {
+        id: listProc
+        command: ["sqlite3", "-readonly", "-separator", "\t",
+            Quickshell.env("HOME") + "/.local/share/waywallen/waywallen-v2.db",
+            "SELECT item.id, item.display_name, item.type, library.path || '/' || item.preview_path " +
+            "FROM item JOIN library ON item.library_id = library.id " +
+            "WHERE item.preview_path IS NOT NULL AND item.preview_path != '' " +
+            "ORDER BY item.display_name COLLATE NOCASE;"]
+        stdout: StdioCollector {
+            waitForEnd: true
+            onStreamFinished: {
+                const out = []
+                for (const line of this.text.trim().split("\n")) {
+                    const p = line.split("\t")
+                    if (p.length < 4) continue
+                    out.push({ id: p[0], name: p[1], type: p[2], thumb: p[3] })
+                }
+                wallpapers.items = out
+            }
+        }
+    }
+    Process {
+        id: currentProc
+        command: ["busctl", "--user", "get-property",
+            "org.waywallen.waywallen.Daemon", "/org/waywallen/waywallen/Daemon",
+            "org.waywallen.waywallen.Daemon1", "CurrentWallpaperId"]
+        stdout: StdioCollector {
+            waitForEnd: true
+            onStreamFinished: {
+                const m = this.text.match(/"(\d+)"/)
+                wallpapers.currentId = m ? m[1] : ""
+            }
+        }
+    }
+    Process { id: applyProc }
+
+    Component.onCompleted: if (wallpapers.open) wallpapers.refresh()
+
+    Rectangle {
+        anchors.fill: parent
+        radius: 14
+        color: Qt.rgba(wallpapers.colBg.r, wallpapers.colBg.g, wallpapers.colBg.b, 0.97)
+        border.color: wallpapers.colBlue
+        border.width: 2
+
+        opacity: Math.min(1, Math.max(0, wallpapers.animIn))
+        scale: 0.88 + 0.12 * wallpapers.animIn
+        transformOrigin: Item.TopRight
+        transform: Translate { y: (1 - wallpapers.animIn) * -14 }
+
+        ColumnLayout {
+            id: col
+            anchors.fill: parent
+            anchors.margins: 14
+            spacing: 8
+
+            RowLayout {
+                Layout.fillWidth: true
+                Text {
+                    text: "Wallpapers"
+                    color: wallpapers.colFg
+                    font.family: wallpapers.fontFamily
+                    font.bold: true
+                    font.pixelSize: 13
+                }
+                Item { Layout.fillWidth: true }
+                Text {
+                    text: wallpapers.items.length + " items"
+                    color: wallpapers.colMuted
+                    font.family: wallpapers.fontFamily
+                    font.pixelSize: 9
+                }
+            }
+
+            GridView {
+                id: grid
+                Layout.fillWidth: true
+                Layout.preferredHeight: 372
+                cellWidth: width / 4
+                cellHeight: 82
+                clip: true
+                model: wallpapers.items
+
+                delegate: Item {
+                    id: cell
+                    required property var modelData
+                    width: grid.cellWidth
+                    height: grid.cellHeight
+
+                    property real entranceOpacity: 0
+                    property real entranceScale: 0.86
+                    property real popScale: 1
+
+                    // Staggered entrance (16 ms per cell, capped at 16 cells).
+                    SequentialAnimation {
+                        id: enterAnim
+                        PropertyAction { target: cell; property: "entranceOpacity"; value: 0 }
+                        PropertyAction { target: cell; property: "entranceScale"; value: 0.86 }
+                        PauseAnimation { duration: Math.min(cell.index, 15) * 16 }
+                        ParallelAnimation {
+                            NumberAnimation { target: cell; property: "entranceOpacity"; from: 0; to: 1; duration: 200; easing.type: Easing.OutCubic }
+                            NumberAnimation { target: cell; property: "entranceScale"; from: 0.86; to: 1.0; duration: 260; easing.type: Easing.OutBack; easing.overshoot: 1.3 }
+                        }
+                    }
+                    // Brief pop when the wallpaper is applied.
+                    SequentialAnimation {
+                        id: popAnim
+                        NumberAnimation { target: cell; property: "popScale"; to: 1.05; duration: 90; easing.type: Easing.OutCubic }
+                        NumberAnimation { target: cell; property: "popScale"; to: 1.0; duration: 180; easing.type: Easing.OutCubic }
+                    }
+                    Component.onCompleted: enterAnim.restart()
+                    Connections {
+                        target: wallpapers
+                        function onOpenChanged() { if (wallpapers.open) enterAnim.restart() }
+                    }
+
+                    Rectangle {
+                        id: card
+                        anchors.fill: parent
+                        anchors.margins: 3
+                        radius: 6
+                        color: Qt.rgba(1, 1, 1, 0.06)
+                        clip: true
+                        opacity: cell.entranceOpacity
+                        scale: cell.entranceScale * cell.popScale
+
+                        Image {
+                            id: thumb
+                            anchors.fill: parent
+                            source: "file://" + modelData.thumb
+                            sourceSize.width: 240
+                            asynchronous: true
+                            cache: true
+                            fillMode: Image.PreserveAspectCrop
+                            scale: cellMouse.containsMouse ? 1.07 : 1
+                            Behavior on scale { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+                        }
+
+                        Rectangle {
+                            anchors.left: parent.left
+                            anchors.right: parent.right
+                            anchors.bottom: parent.bottom
+                            height: 15
+                            color: Qt.rgba(0.05, 0.05, 0.08, 0.72)
+                        }
+                        Text {
+                            anchors.left: parent.left
+                            anchors.right: parent.right
+                            anchors.bottom: parent.bottom
+                            anchors.leftMargin: 4
+                            anchors.rightMargin: 4
+                            text: modelData.name
+                            color: "#e6e2ea"
+                            font.family: wallpapers.fontFamily
+                            font.pixelSize: 8
+                            elide: Text.ElideRight
+                            height: 15
+                            verticalAlignment: Text.AlignVCenter
+                        }
+
+                        Rectangle {
+                            anchors.fill: parent
+                            radius: 6
+                            color: "transparent"
+                            border.width: 2
+                            border.color: wallpapers.colBlue
+                            visible: modelData.id === wallpapers.currentId
+                        }
+                    }
+
+                    MouseArea {
+                        id: cellMouse
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: {
+                            popAnim.restart()
+                            wallpapers.applyWallpaper(modelData.id)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

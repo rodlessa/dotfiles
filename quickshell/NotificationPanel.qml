@@ -28,6 +28,62 @@ Item {
     property int unreadCount: 0
     property bool dnd: false
 
+    // Quick toggles: hyprsunset (manual IPC override), hypridle pause and the
+    // LACT GPU power preset. Night light state is manual (hyprsunset's own
+    // scheduled profiles can override it at 7:30/21:00).
+    property bool nightLightOn: {
+        const h = (new Date()).getHours()
+        return h >= 21 || h < 7
+    }
+    property bool caffeineOn: false
+    property int lactCap: 0
+    property int lactMin: 0
+    property int lactMax: 0
+    readonly property bool lactReady: lactMax > 0
+    readonly property var lactPresets: [
+        { name: "Quiet", watts: lactMin },
+        { name: "Default", watts: Math.min(lactMax, Math.max(lactMin, 317)) },
+        { name: "Performance", watts: lactMax }
+    ]
+
+    function setNightLight(on) {
+        root.nightLightOn = on
+        ctlProc.command = on
+            ? ["hyprctl", "hyprsunset", "temperature", "4500"]
+            : ["hyprctl", "hyprsunset", "identity"]
+        ctlProc.running = true
+    }
+    function setCaffeine(on) {
+        root.caffeineOn = on
+        ctlProc.command = ["systemctl", "--user", on ? "stop" : "start", "hypridle.service"]
+        ctlProc.running = true
+        quickStatusTimer.restart()
+    }
+    function setLactWatts(watts) {
+        if (!root.lactReady) return
+        root.lactCap = watts
+        ctlProc.command = ["lact", "cli", "-g", "1", "power-limit", "set", String(watts)]
+        ctlProc.running = true
+        quickStatusTimer.restart()
+    }
+
+    // Panel open/close animation; the popup window must stay mapped while the
+    // fade-out runs (Quickshell deletes popup windows when they go invisible).
+    property real panelAnim: 0
+    property bool panelClosing: false
+    Behavior on panelAnim { SpringAnimation { spring: 4.5; damping: 0.32; epsilon: 0.004 } }
+    onPanelOpenChanged: {
+        if (root.panelOpen) {
+            root.panelClosing = false
+            root.panelAnim = 1
+        } else {
+            root.panelAnim = 0
+            root.panelClosing = true
+            panelCloseTimer.restart()
+        }
+    }
+    Timer { id: panelCloseTimer; interval: 340; onTriggered: root.panelClosing = false }
+
     function open() { root.panelOpen = true; root.unreadCount = 0 }
     function close() { root.panelOpen = false }
     function toggle() { root.panelOpen ? root.close() : root.open() }
@@ -46,17 +102,27 @@ Item {
             notification.tracked = true
             root.unreadCount += 1
             if (!root.dnd) {
-                const entry = { tid: notification.id + ":" + Date.now(), n: notification }
-                root.toasts = root.toasts.concat([entry])
                 const life = notification.expireTimeout > 0 ? notification.expireTimeout : 6000
+                const entry = {
+                    tid: notification.id + ":" + Date.now(),
+                    app: notification.appName || "Notification",
+                    summary: notification.summary || "",
+                    life: life
+                }
+                toastsModel.append(entry)
                 toastTimer.schedule(entry.tid, life)
             }
         }
     }
 
-    property var toasts: []
+    ListModel { id: toastsModel }
     function dropToast(tid) {
-        root.toasts = root.toasts.filter(function(t) { return t.tid !== tid })
+        for (let i = 0; i < toastsModel.count; i++) {
+            if (toastsModel.get(i).tid === tid) {
+                toastsModel.remove(i)
+                return
+            }
+        }
     }
 
     // One shared dispatcher: each scheduled removal carries its own delay.
@@ -99,23 +165,123 @@ Item {
         onTriggered: wifiQuery.running = true
     }
 
+    // ---- hypridle / LACT status ----
+    Process { id: ctlProc }
+    Process {
+        id: quickStatusProc
+        command: ["sh", "-c",
+            "systemctl --user is-active hypridle.service 2>/dev/null || true; " +
+            "lact cli -g 1 power-limit get 2>/dev/null | head -1"]
+        stdout: StdioCollector {
+            waitForEnd: true
+            onStreamFinished: {
+                const lines = this.text.trim().split("\n")
+                if (lines.length >= 1)
+                    root.caffeineOn = lines[0].trim() !== "active"
+                if (lines.length >= 2) {
+                    const m = lines[1].match(/Current power limit:\s*(\d+)W.*?(\d+)W\s*to\s*(\d+)W/)
+                    if (m) {
+                        root.lactCap = parseInt(m[1])
+                        root.lactMin = parseInt(m[2])
+                        root.lactMax = parseInt(m[3])
+                    }
+                }
+            }
+        }
+    }
+    Timer { id: quickStatusTimer; interval: 1500; onTriggered: quickStatusProc.running = true }
+    Timer {
+        interval: 15000
+        running: root.panelOpen
+        repeat: true
+        triggeredOnStart: true
+        onTriggered: quickStatusProc.running = true
+    }
+
+    // Reusable quick-toggle tile: press-squish + expanding ripple.
+    component ToggleTile: Rectangle {
+        id: tile
+
+        property string label: ""
+        property bool checked: false
+        property color accent: root.colBlue
+        property int fontSize: 11
+        signal activated()
+
+        radius: 6
+        color: tile.checked
+            ? Qt.rgba(tile.accent.r, tile.accent.g, tile.accent.b, 0.18)
+            : Qt.rgba(1, 1, 1, 0.06)
+        Behavior on color { ColorAnimation { duration: 140 } }
+
+        scale: tileMouse.pressed ? 0.94 : 1
+        Behavior on scale { SpringAnimation { spring: 6; damping: 0.45; epsilon: 0.005 } }
+
+        clip: true
+
+        Rectangle {
+            id: tileRipple
+            anchors.centerIn: parent
+            width: 4
+            height: 4
+            radius: width / 2
+            opacity: 0
+            color: Qt.rgba(tile.accent.r, tile.accent.g, tile.accent.b, 0.30)
+        }
+
+        Text {
+            anchors.centerIn: parent
+            text: tile.label
+            color: tile.checked ? tile.accent : root.colMuted
+            font.family: root.fontFamily
+            font.pixelSize: tile.fontSize
+        }
+
+        ParallelAnimation {
+            id: tileRippleAnim
+            NumberAnimation { target: tileRipple; property: "width"; from: 4; to: tile.width * 1.25; duration: 300; easing.type: Easing.OutCubic }
+            NumberAnimation { target: tileRipple; property: "height"; from: 4; to: tile.width * 1.25; duration: 300; easing.type: Easing.OutCubic }
+            NumberAnimation { target: tileRipple; property: "opacity"; from: 0.30; to: 0; duration: 320; easing.type: Easing.OutCubic }
+        }
+
+        MouseArea {
+            id: tileMouse
+            anchors.fill: parent
+            cursorShape: Qt.PointingHandCursor
+            onPressed: {
+                tileRipple.width = 4
+                tileRipple.height = 4
+                tileRipple.opacity = 0.30
+                tileRippleAnim.restart()
+            }
+            onClicked: tile.activated()
+        }
+    }
+
     // ---------------- Panel ----------------
     PopupWindow {
         id: panel
+        // Anchored to the bar: below it, right-aligned with the bar.
         anchor.window: root.anchorWindow
-        anchor.rect.x: root.anchorWindow ? root.anchorWindow.width + 12 : 0
-        anchor.rect.y: 12
+        anchor.rect.x: root.anchorWindow ? root.anchorWindow.width - implicitWidth - 12 : 0
+        anchor.rect.y: root.anchorWindow ? root.anchorWindow.height : 0
+        anchor.adjustment: PopupAdjustment.SlideX
         implicitWidth: 320
-        implicitHeight: Math.min(480, content.implicitHeight + 24)
+        implicitHeight: Math.min(480, content.implicitHeight + 28)
         color: "transparent"
-        visible: root.panelOpen
+        visible: root.panelOpen || root.panelClosing
 
         Rectangle {
             anchors.fill: parent
             radius: 14
-            color: Qt.rgba(0.1176, 0.1176, 0.1804, 0.97)
+            color: Qt.rgba(root.colBg.r, root.colBg.g, root.colBg.b, 0.97)
             border.color: root.colBlue
             border.width: 2
+
+            opacity: Math.min(1, Math.max(0, root.panelAnim))
+            scale: 0.88 + 0.12 * root.panelAnim
+            transformOrigin: Item.TopRight
+            transform: Translate { y: (1 - root.panelAnim) * -14 }
 
             ColumnLayout {
                 id: content
@@ -143,38 +309,72 @@ Item {
                 }
 
                 // ---- Quick toggles ----
-                RowLayout {
+                GridLayout {
                     Layout.fillWidth: true
-                    spacing: 8
+                    columns: 2
+                    columnSpacing: 8
+                    rowSpacing: 6
 
-                    Rectangle {
+                    ToggleTile {
                         Layout.fillWidth: true
                         Layout.preferredHeight: 30
-                        radius: 6
-                        color: root.wifiOn ? Qt.rgba(root.colBlue.r, root.colBlue.g, root.colBlue.b, 0.18) : Qt.rgba(1, 1, 1, 0.06)
-                        Text {
-                            anchors.centerIn: parent
-                            text: "WiFi " + (root.wifiOn ? "on" : "off")
-                            color: root.wifiOn ? root.colBlue : root.colMuted
-                            font.family: root.fontFamily
-                            font.pixelSize: 11
-                        }
-                        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.toggleWifi() }
+                        label: "WiFi " + (root.wifiOn ? "on" : "off")
+                        checked: root.wifiOn
+                        accent: root.colBlue
+                        onActivated: root.toggleWifi()
                     }
 
-                    Rectangle {
+                    ToggleTile {
                         Layout.fillWidth: true
                         Layout.preferredHeight: 30
-                        radius: 6
-                        color: root.dnd ? Qt.rgba(root.colRed.r, root.colRed.g, root.colRed.b, 0.18) : Qt.rgba(1, 1, 1, 0.06)
-                        Text {
-                            anchors.centerIn: parent
-                            text: "DND " + (root.dnd ? "on" : "off")
-                            color: root.dnd ? root.colRed : root.colMuted
-                            font.family: root.fontFamily
-                            font.pixelSize: 11
+                        label: "DND " + (root.dnd ? "on" : "off")
+                        checked: root.dnd
+                        accent: root.colRed
+                        onActivated: root.dnd = !root.dnd
+                    }
+
+                    ToggleTile {
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: 30
+                        label: "Night " + (root.nightLightOn ? "on" : "off")
+                        checked: root.nightLightOn
+                        accent: root.colGreen
+                        onActivated: root.setNightLight(!root.nightLightOn)
+                    }
+
+                    ToggleTile {
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: 30
+                        label: "Caffeine " + (root.caffeineOn ? "on" : "off")
+                        checked: root.caffeineOn
+                        accent: root.colBlue
+                        onActivated: root.setCaffeine(!root.caffeineOn)
+                    }
+                }
+
+                // ---- GPU power presets (LACT) ----
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 6
+                    Text {
+                        text: "GPU"
+                        color: root.colMuted
+                        font.family: root.fontFamily
+                        font.pixelSize: 9
+                    }
+                    Repeater {
+                        model: root.lactPresets
+                        delegate: ToggleTile {
+                            required property var modelData
+                            readonly property bool active: root.lactReady && root.lactCap === modelData.watts
+                            Layout.fillWidth: true
+                            Layout.preferredHeight: 24
+                            label: modelData.name
+                            checked: active
+                            accent: root.colBlue
+                            fontSize: 9
+                            onActivated: root.setLactWatts(modelData.watts)
                         }
-                        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.dnd = !root.dnd }
                     }
                 }
 
@@ -195,10 +395,26 @@ Item {
                     spacing: 6
                     model: server.trackedNotifications.values
 
+                    add: Transition {
+                        ParallelAnimation {
+                            NumberAnimation { property: "opacity"; from: 0; to: 1; duration: 200; easing.type: Easing.OutCubic }
+                            NumberAnimation { property: "x"; from: -16; to: 0; duration: 220; easing.type: Easing.OutCubic }
+                        }
+                    }
+                    remove: Transition {
+                        ParallelAnimation {
+                            NumberAnimation { property: "opacity"; to: 0; duration: 170; easing.type: Easing.InCubic }
+                            NumberAnimation { property: "x"; to: 140; duration: 200; easing.type: Easing.InCubic }
+                        }
+                    }
+                    displaced: Transition {
+                        NumberAnimation { property: "y"; duration: 160; easing.type: Easing.OutCubic }
+                    }
+
                     delegate: Rectangle {
                         required property var modelData
                         width: ListView.view.width
-                        implicitHeight: rowCol.implicitHeight + 16
+                        implicitHeight: rowCol.implicitHeight + 20
                         radius: 8
                         color: Qt.rgba(1, 1, 1, 0.05)
 
@@ -222,6 +438,7 @@ Item {
                                 Text {
                                     text: "✕"
                                     color: root.colMuted
+                                    font.family: root.fontFamily
                                     font.pixelSize: 11
                                     MouseArea {
                                         anchors.fill: parent
@@ -272,16 +489,67 @@ Item {
             width: parent.width
             spacing: 8
 
-            Repeater {
-                model: root.toasts
+            ListView {
+                id: toastList
+                Layout.fillWidth: true
+                Layout.preferredHeight: contentHeight
+                interactive: false
+                spacing: 8
+                model: toastsModel
+
+                add: Transition {
+                    ParallelAnimation {
+                        NumberAnimation { property: "opacity"; from: 0; to: 1; duration: 220; easing.type: Easing.OutCubic }
+                        NumberAnimation { property: "x"; from: 48; to: 0; duration: 300; easing.type: Easing.OutBack }
+                        NumberAnimation { property: "scale"; from: 0.92; to: 1.0; duration: 260; easing.type: Easing.OutBack }
+                    }
+                }
+                remove: Transition {
+                    ParallelAnimation {
+                        NumberAnimation { property: "opacity"; to: 0; duration: 160; easing.type: Easing.InCubic }
+                        NumberAnimation { property: "x"; to: 48; duration: 180; easing.type: Easing.InCubic }
+                        NumberAnimation { property: "scale"; to: 0.94; duration: 180; easing.type: Easing.InCubic }
+                    }
+                }
+                displaced: Transition {
+                    NumberAnimation { property: "y"; duration: 160; easing.type: Easing.OutCubic }
+                }
+
                 delegate: Rectangle {
-                    required property var modelData
-                    Layout.fillWidth: true
-                    implicitHeight: toastInner.implicitHeight + 16
+                    id: toastCard
+                    required property string tid
+                    required property string app
+                    required property string summary
+                    required property int life
+
+                    property real progress: 1
+
+                    width: toastList.width
+                    implicitHeight: toastInner.implicitHeight + 20
                     radius: 10
-                    color: Qt.rgba(0.1176, 0.1176, 0.1804, 0.95)
+                    color: Qt.rgba(root.colBg.r, root.colBg.g, root.colBg.b, 0.95)
                     border.color: root.colBlue
                     border.width: 1
+
+                    NumberAnimation {
+                        id: lifeAnim
+                        target: toastCard
+                        property: "progress"
+                        from: 1
+                        to: 0
+                        duration: toastCard.life > 0 ? toastCard.life : 6000
+                    }
+                    Component.onCompleted: lifeAnim.restart()
+
+                    Rectangle {
+                        anchors.left: parent.left
+                        anchors.bottom: parent.bottom
+                        anchors.leftMargin: 1
+                        height: 2
+                        radius: 1
+                        width: Math.max(0, (parent.width - 2) * parent.progress)
+                        color: Qt.rgba(root.colBlue.r, root.colBlue.g, root.colBlue.b, 0.85)
+                    }
 
                     ColumnLayout {
                         id: toastInner
@@ -289,14 +557,14 @@ Item {
                         anchors.margins: 10
                         spacing: 2
                         Text {
-                            text: parent.parent.modelData.n.appName || "Notification"
+                            text: app
                             color: root.colBlue
                             font.family: root.fontFamily
                             font.bold: true
                             font.pixelSize: 10
                         }
                         Text {
-                            text: parent.parent.modelData.n.summary || ""
+                            text: summary
                             color: root.colFg
                             font.family: root.fontFamily
                             font.pixelSize: 11
@@ -306,7 +574,7 @@ Item {
                     }
                     MouseArea {
                         anchors.fill: parent
-                        onClicked: root.dropToast(parent.modelData.tid)
+                        onClicked: root.dropToast(tid)
                     }
                 }
             }

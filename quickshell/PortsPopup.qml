@@ -1,7 +1,7 @@
 import QtQuick
 import Quickshell
 import Quickshell.Hyprland
-import qs.Commons
+import qs.Commons as Commons
 
 PopupWindow {
   id: root
@@ -25,15 +25,15 @@ PopupWindow {
 
   readonly property var coordinatorKey: owner || root
   readonly property var anchorWindow: anchorItem ? anchorItem.QsWindow.window : null
-  readonly property color bg: Color.popups.background
-  readonly property color borderColor: Color.popups.border
-  readonly property color accent: Color.accent
-  readonly property color muted: Color.muted
-  readonly property color urgent: Color.urgent
+  readonly property color bg: Commons.Color.popups.background
+  readonly property color borderColor: Commons.Color.popups.border
+  readonly property color accent: Commons.Color.accent
+  readonly property color muted: Commons.Color.muted
+  readonly property color urgent: Commons.Color.urgent
 
   function luminance(c) { return 0.299 * c.r + 0.587 * c.g + 0.114 * c.b }
-  readonly property color fg: luminance(bg) > 0.6 ? "#1a1a1a" : Color.popups.text
-  readonly property color safeMuted: luminance(bg) > 0.6 ? "#5a5a5a" : Color.muted
+  readonly property color fg: luminance(bg) > 0.6 ? "#1a1a1a" : Commons.Color.popups.text
+  readonly property color safeMuted: luminance(bg) > 0.6 ? "#5a5a5a" : Commons.Color.muted
   readonly property string fontFamily: bar ? bar.fontFamily : "monospace"
 
   readonly property int margin: 10
@@ -142,7 +142,7 @@ PopupWindow {
 
           Text {
             anchors.centerIn: parent
-            text: ""
+            text: "\uF0450" // refresh
             color: root.fg
             font.family: root.fontFamily
             font.pixelSize: 13
@@ -263,7 +263,7 @@ PopupWindow {
     readonly property bool hasDetail: modelData.detail !== ""
     height: hasDetail ? 56 : 44
     radius: 8
-    color: rowHover.hovered ? Style.hoverFillFor(root.fg, root.accent, root.urgent) : "transparent"
+    color: rowHover.hovered ? Commons.Style.hoverFillFor(root.fg, root.accent, root.urgent) : "transparent"
 
     readonly property string rowKey: modelData.proto + ":" + modelData.port + ":" + modelData.pid
     readonly property bool armed: root.armedKey === rowKey

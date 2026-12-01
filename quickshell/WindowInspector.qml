@@ -26,13 +26,31 @@ PopupWindow {
 
     property var anchorWindow: null
     property bool open: false
-    visible: open
 
+    // Open/close animation; keep the window alive during fade-out.
+    property real animIn: 0
+    property bool closing: false
+    Behavior on animIn { SpringAnimation { spring: 4.5; damping: 0.32; epsilon: 0.004 } }
+    visible: open || closing
+    onOpenChanged: {
+        if (inspector.open) {
+            inspector.closing = false
+            inspector.animIn = 1
+        } else {
+            inspector.animIn = 0
+            inspector.closing = true
+            closeTimer.restart()
+        }
+    }
+    Timer { id: closeTimer; interval: 340; onTriggered: inspector.closing = false }
+
+    // Anchored to the bar: below it, right-aligned with the bar.
     anchor.window: anchorWindow
-    anchor.rect.x: anchorWindow ? anchorWindow.width + 12 : 0
-    anchor.rect.y: 12
+    anchor.rect.x: anchorWindow ? anchorWindow.width - implicitWidth - 12 : 0
+    anchor.rect.y: anchorWindow ? anchorWindow.height : 0
+    anchor.adjustment: PopupAdjustment.SlideX
     implicitWidth: 300
-    implicitHeight: col.implicitHeight + 24
+    implicitHeight: col.implicitHeight + 28
     color: "transparent"
 
     function toggle() { inspector.open = !inspector.open }
@@ -69,9 +87,14 @@ PopupWindow {
     Rectangle {
         anchors.fill: parent
         radius: 12
-        color: Qt.rgba(0.1176, 0.1176, 0.1804, 0.97)
+        color: Qt.rgba(inspector.colBg.r, inspector.colBg.g, inspector.colBg.b, 0.97)
         border.color: inspector.colBlue
         border.width: 2
+
+        opacity: Math.min(1, Math.max(0, inspector.animIn))
+        scale: 0.88 + 0.12 * inspector.animIn
+        transformOrigin: Item.TopRight
+        transform: Translate { y: (1 - inspector.animIn) * -14 }
 
         ColumnLayout {
             id: col
@@ -204,6 +227,7 @@ PopupWindow {
                             anchors.centerIn: parent
                             text: index + 1
                             color: inspector.colFg
+                            font.family: inspector.fontFamily
                             font.pixelSize: 10
                         }
                         MouseArea {

@@ -35,11 +35,18 @@ Scope {
     // ~/.local/state/quickshell/colors.json per wallpaper (see colorsFile
     // below); these bindings pick the palette up live when it changes.
     property var palette: ({})
-    readonly property color colBg: palette.colBg ? palette.colBg : "#1e1e2e"      // base
-    readonly property color colFg: palette.colFg ? palette.colFg : "#cdd6f4"      // text
-    readonly property color colBlue: palette.colBlue ? palette.colBlue : "#89b4fa"    // accent / active border
-    readonly property color colGreen: palette.colGreen ? palette.colGreen : "#a6e3a1"   // exchange rate
-    readonly property color colRed: palette.colRed ? palette.colRed : "#f38ba8"     // urgent / critical
+    property color colBg: palette.colBg ? palette.colBg : "#1e1e2e"      // base
+    property color colFg: palette.colFg ? palette.colFg : "#cdd6f4"      // text
+    property color colBlue: palette.colBlue ? palette.colBlue : "#89b4fa"    // accent / active border
+    property color colGreen: palette.colGreen ? palette.colGreen : "#a6e3a1"   // exchange rate
+    property color colRed: palette.colRed ? palette.colRed : "#f38ba8"     // urgent / critical
+
+    // Crossfade the whole shell when matugen rewrites colors.json.
+    Behavior on colBg { ColorAnimation { duration: 450; easing.type: Easing.InOutQuad } }
+    Behavior on colFg { ColorAnimation { duration: 450; easing.type: Easing.InOutQuad } }
+    Behavior on colBlue { ColorAnimation { duration: 450; easing.type: Easing.InOutQuad } }
+    Behavior on colGreen { ColorAnimation { duration: 450; easing.type: Easing.InOutQuad } }
+    Behavior on colRed { ColorAnimation { duration: 450; easing.type: Easing.InOutQuad } }
     readonly property string fontFamily: "JetBrainsMono Nerd Font" 
     readonly property int fontSize: 13
     FileView {
@@ -60,6 +67,19 @@ Scope {
     property real cpuUsage: 0
     property real memUsage: 0
     property real tempC: 0
+    property real gpuUsage: 0
+    property real gpuTempC: 0
+    property real memUsedGiB: 0
+    property real memTotalGiB: 0
+    property real gpuVramUsedGiB: 0
+    property real gpuVramTotalGiB: 0
+    property real gpuPowerW: 0
+    property real diskRootFreeGiB: 0
+    property real diskGamesFreeGiB: 0
+    // hwmon indices renumber across reboots; resolved once at startup below.
+    property string cpuTempPath: ""
+    property string gpuTempPath: ""
+    property string gpuPowerPath: ""
     property string netText: "󰤭 Disconnected"
 
     // ---- System identity (filled once at startup by sysInfoProc) ----
@@ -159,7 +179,7 @@ Scope {
 
         Rectangle {
             anchors.fill: parent
-            color: Qt.rgba(0.1176, 0.1176, 0.1804, 0.9) // rgba(30,30,46,0.9)
+            color: Qt.rgba(root.colBg.r, root.colBg.g, root.colBg.b, 0.9) // was fixed Mocha navy
             radius: 15
             border.color: root.colBlue
             border.width: 2
@@ -171,34 +191,59 @@ Scope {
                 spacing: 10
 
                 // ---------------- LEFT: workspaces + window title ----------------
-                RowLayout {
-                    spacing: 4
-                    Repeater {
-                        model: Hyprland.workspaces.values
-                        delegate: Rectangle {
-                            required property var modelData
-                            readonly property bool active: Hyprland.focusedWorkspace?.id === modelData.id
-                            implicitWidth: label.implicitWidth + 14
-                            implicitHeight: 26
-                            radius: 6
-                            color: "transparent"
-                            border.width: active ? 2 : 0
-                            border.color: root.colBlue
+                Item {
+                    id: wsHost
+                    implicitWidth: wsRow.implicitWidth
+                    implicitHeight: 26
 
-                            Text {
-                                id: label
-                                anchors.centerIn: parent
-                                text: modelData.name
-                                color: active ? root.colBlue : root.colFg
-                                font.family: root.fontFamily
-                                font.pixelSize: root.fontSize
-                            }
-                            MouseArea {
-                                anchors.fill: parent
-                                // Hyprland 0.55's Lua config no longer accepts the old
-                                // "workspace <id>" string over IPC — it now expects an
-                                // actual Lua dispatcher call.
-                                onClicked: Hyprland.dispatch("hl.dsp.focus({workspace = " + modelData.id + "})")
+                    readonly property var activeItem: {
+                        const ws = Hyprland.focusedWorkspace
+                        const list = Hyprland.workspaces.values
+                        const idx = ws ? list.findIndex(w => w.id === ws.id) : -1
+                        const n = wsRow.children.length
+                        return (idx >= 0 && idx < n) ? wsRow.children[idx] : null
+                    }
+
+                    Rectangle {
+                        id: wsPill
+                        height: parent.height
+                        radius: 6
+                        width: parent.activeItem ? parent.activeItem.width : 0
+                        x: parent.activeItem ? parent.activeItem.x : 0
+                        color: Qt.rgba(root.colBlue.r, root.colBlue.g, root.colBlue.b, 0.14)
+                        border.width: 2
+                        border.color: root.colBlue
+                        Behavior on x { NumberAnimation { duration: 220; easing.type: Easing.OutBack; easing.overshoot: 1.1 } }
+                        Behavior on width { NumberAnimation { duration: 220; easing.type: Easing.OutBack; easing.overshoot: 1.1 } }
+                    }
+
+                    RowLayout {
+                        id: wsRow
+                        anchors.left: parent.left
+                        anchors.verticalCenter: parent.verticalCenter
+                        spacing: 4
+                        Repeater {
+                            model: Hyprland.workspaces.values
+                            delegate: Item {
+                                required property var modelData
+                                readonly property bool active: Hyprland.focusedWorkspace?.id === modelData.id
+                                implicitWidth: label.implicitWidth + 14
+                                implicitHeight: 26
+
+                                Text {
+                                    id: label
+                                    anchors.centerIn: parent
+                                    text: modelData.name
+                                    color: active ? root.colBlue : root.colFg
+                                    font.family: root.fontFamily
+                                    font.pixelSize: root.fontSize
+                                    Behavior on color { ColorAnimation { duration: 140 } }
+                                }
+                                MouseArea {
+                                    anchors.fill: parent
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: Hyprland.dispatch("hl.dsp.focus({workspace = " + modelData.id + "})")
+                                }
                             }
                         }
                     }
@@ -227,12 +272,19 @@ Scope {
                     readonly property var sink: Pipewire.defaultAudioSink
                     text: {
                         if (!sink || !sink.audio) return "";
-                        if (sink.audio.muted) return "";
-                        return " " + Math.round(sink.audio.volume * 100) + "%";
+                        const pct = Math.round(sink.audio.volume * 100) + "%";
+                        return (sink.audio.muted ? "\uF026 " : "\uF028 ") + pct;
                     }
                     color: root.colFg
                     font.family: root.fontFamily
                     font.pixelSize: root.fontSize
+
+                    MouseArea {
+                        anchors.fill: parent
+                        anchors.margins: -4
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: audioPanel.toggle()
+                    }
                 }
 
                 Text {
@@ -298,25 +350,26 @@ Scope {
                     }
                 }
 
-                Text {
-                    text: " " + Math.round(root.cpuUsage) + "%"
-                    color: root.colFg
-                    font.family: root.fontFamily
-                    font.pixelSize: root.fontSize
-                }
+                // CPU/MEM/TEMP readouts moved to the Performance tab; the
+                // dashboard trigger turns red on a >=85C thermal alert.
 
-                Text {
-                    text: " " + Math.round(root.memUsage) + "%"
-                    color: root.colFg
-                    font.family: root.fontFamily
-                    font.pixelSize: root.fontSize
-                }
+                // ---------------- Dock (inline icon cluster) ----------------
+                // Previously a 48px left-edge sidebar; now embedded at the end
+                // of the bar's right section, freeing the screen space.
+                Dock {
+                    id: barDock
+                    anchorWindow: bar
+                    colBg: root.colBg
+                    colFg: root.colFg
+                    colBlue: root.colBlue
+                    colRed: root.colRed
+                    fontFamily: root.fontFamily
 
-                Text {
-                    text: " " + root.tempC.toFixed(0) + "°C"
-                    color: root.tempC >= 85 ? root.colRed : root.colFg
-                    font.family: root.fontFamily
-                    font.pixelSize: root.fontSize
+                    thermalAlert: root.tempC >= 85 || root.gpuTempC >= 85
+                    dashboard: dashboardPanel
+                    notifications: notificationPanel
+                    inspector: windowInspectorPanel
+                    wallpapers: wallpaperPanel
                 }
             }
         }
@@ -335,14 +388,34 @@ Scope {
         implicitWidth: 300
         implicitHeight: Math.min(440, printPopupCol.implicitHeight + 24)
         color: "transparent"
-        visible: root.printPopupOpen
+
+        property bool open: root.printPopupOpen
+        property real animIn: 0
+        property bool closing: false
+        visible: open || closing
+        onOpenChanged: {
+            if (printPopup.open) {
+                printPopup.closing = false
+                printPopup.animIn = 1
+            } else {
+                printPopup.animIn = 0
+                printPopup.closing = true
+                printCloseTimer.restart()
+            }
+        }
+        Behavior on animIn { SpringAnimation { spring: 4.5; damping: 0.32; epsilon: 0.004 } }
+        Timer { id: printCloseTimer; interval: 340; onTriggered: printPopup.closing = false }
 
         Rectangle {
             anchors.fill: parent
-            color: Qt.rgba(0.1176, 0.1176, 0.1804, 0.97)
+            color: Qt.rgba(root.colBg.r, root.colBg.g, root.colBg.b, 0.97)
             radius: 12
             border.color: root.colBlue
             border.width: 2
+            opacity: Math.min(1, Math.max(0, printPopup.animIn))
+            scale: 0.88 + 0.12 * printPopup.animIn
+            transformOrigin: Item.TopRight
+            transform: Translate { y: (1 - printPopup.animIn) * -14 }
 
             Column {
                 id: printPopupCol
@@ -399,6 +472,7 @@ Scope {
                         && root.printReport.supplies.length > 0
                     text: "SUPPLIES"
                     color: "#7f849c"
+                    font.family: root.fontFamily
                     font.pixelSize: 10
                     font.bold: true
                 }
@@ -453,6 +527,7 @@ Scope {
                         && root.printReport.trays.length > 0
                     text: "TRAYS"
                     color: "#7f849c"
+                    font.family: root.fontFamily
                     font.pixelSize: 10
                     font.bold: true
                 }
@@ -511,6 +586,7 @@ Scope {
                     Text {
                         text: root.printUpdated !== "" ? "updated " + root.printUpdated : ""
                         color: "#7f849c"
+                        font.family: root.fontFamily
                         font.pixelSize: 10
                     }
                     Item { Layout.fillWidth: true }
@@ -531,22 +607,8 @@ Scope {
     }
 
     // ---------------- Caelestia-style overlays ----------------
-    // Left dock + big corner clock + the dock-anchored popups. All share the
-    // same Mocha palette the bar uses; the popups anchor to the dock (live
-    // `anchor.window`, same pattern as printPopup above).
-
-    Dock {
-        id: dockPanel
-        colBg: root.colBg
-        colFg: root.colFg
-        colBlue: root.colBlue
-        colRed: root.colRed
-        fontFamily: root.fontFamily
-
-        dashboard: dashboardPanel
-        notifications: notificationPanel
-        inspector: windowInspectorPanel
-    }
+    // Big corner clock + the bar-anchored popups. The dock itself now lives
+    // inline in the bar (see barDock above); popups anchor to the bar window.
 
     BigClock {
         id: bigClockPanel
@@ -565,11 +627,20 @@ Scope {
         colRed: root.colRed
         fontFamily: root.fontFamily
 
-        anchorWindow: dockPanel
+        anchorWindow: bar
 
         cpuUsage: root.cpuUsage
         memUsage: root.memUsage
         tempC: root.tempC
+        gpuUsage: root.gpuUsage
+        gpuTempC: root.gpuTempC
+        memUsedGiB: root.memUsedGiB
+        memTotalGiB: root.memTotalGiB
+        gpuVramUsedGiB: root.gpuVramUsedGiB
+        gpuVramTotalGiB: root.gpuVramTotalGiB
+        gpuPowerW: root.gpuPowerW
+        diskRootFreeGiB: root.diskRootFreeGiB
+        diskGamesFreeGiB: root.diskGamesFreeGiB
         sysHostname: root.sysHostname
         sysDistro: root.sysDistro
         sysKernel: root.sysKernel
@@ -584,7 +655,7 @@ Scope {
         colRed: root.colRed
         fontFamily: root.fontFamily
 
-        anchorWindow: dockPanel
+        anchorWindow: bar
     }
 
     WindowInspector {
@@ -595,7 +666,30 @@ Scope {
         colRed: root.colRed
         fontFamily: root.fontFamily
 
-        anchorWindow: dockPanel
+        anchorWindow: bar
+    }
+
+    AudioPanel {
+        id: audioPanel
+        colBg: root.colBg
+        colFg: root.colFg
+        colBlue: root.colBlue
+        colGreen: root.colGreen
+        colRed: root.colRed
+        fontFamily: root.fontFamily
+
+        anchorWindow: bar
+    }
+
+    WallpaperPanel {
+        id: wallpaperPanel
+        colBg: root.colBg
+        colFg: root.colFg
+        colBlue: root.colBlue
+        colRed: root.colRed
+        fontFamily: root.fontFamily
+
+        anchorWindow: bar
     }
 
     // ---------------- Data sources ----------------
@@ -667,8 +761,11 @@ Scope {
                     const [k, v] = l.split(":");
                     vals[k.trim()] = parseInt(v);
                 }
-                if (vals.MemTotal)
+                if (vals.MemTotal) {
                     root.memUsage = 100 * (1 - vals.MemAvailable / vals.MemTotal);
+                    root.memTotalGiB = vals.MemTotal / 1048576;
+                    root.memUsedGiB = (vals.MemTotal - vals.MemAvailable) / 1048576;
+                }
             }
         }
     }
@@ -680,13 +777,52 @@ Scope {
         onTriggered: memProc.running = true
     }
 
-    // Temperature — same hwmon path as your Waybar config. If that index
-    // ever drifts after a kernel update, update it here too.
+    // Sensors — resolved once at startup because hwmon indices renumber
+    // across reboots. CPU = k10temp (Tctl). GPU = the *discrete* amdgpu at
+    // PCI 03:00.0; this box also exposes the Granite Ridge iGPU (76:00.0),
+    // which idles, so match on the device symlink rather than taking any
+    // amdgpu chip. Paths are empty strings until discovery finishes.
+    Process {
+        id: sensorDiscoverProc
+        running: true
+        command: ["sh", "-c",
+            "cpu=; gpu=; gpu_power=; " +
+            "for d in /sys/class/hwmon/hwmon*; do " +
+            "  n=$(cat \"$d/name\" 2>/dev/null) || continue; " +
+            "  case \"$n\" in " +
+            "    k10temp) [ -z \"$cpu\" ] && cpu=\"$d/temp1_input\" ;; " +
+            "    amdgpu) case \"$(readlink -f \"$d/device\")\" in " +
+            "      *0000:03:00.0) gpu=\"$d/temp1_input\"; " +
+            "        for p in \"$d/power1_average\" \"$d/power1_input\"; do " +
+            "          [ -f \"$p\" ] && gpu_power=\"$p\" && break; " +
+            "        done ;; " +
+            "    esac ;; " +
+            "  esac; " +
+            "done; " +
+            "echo \"cpu=$cpu\"; echo \"gpu=$gpu\"; echo \"gpu_power=$gpu_power\""]
+        stdout: StdioCollector {
+            waitForEnd: true
+            onStreamFinished: {
+                for (const line of this.text.trim().split("\n")) {
+                    if (line.startsWith("cpu="))
+                        root.cpuTempPath = line.slice(4).trim();
+                    else if (line.startsWith("gpu="))
+                        root.gpuTempPath = line.slice(4).trim();
+                    else if (line.startsWith("gpu_power="))
+                        root.gpuPowerPath = line.slice(10).trim();
+                }
+                if (root.cpuTempPath) tempProc.running = true;
+                if (root.gpuTempPath) gpuTempProc.running = true;
+            }
+        }
+    }
+
+    // CPU temperature (k10temp / Tctl).
     Process {
         id: tempProc
-        command: ["cat", "/sys/class/hwmon/hwmon4/temp1_input"]
+        command: root.cpuTempPath ? ["cat", root.cpuTempPath] : ["true"]
         stdout: StdioCollector {
-            onStreamFinished: root.tempC = parseInt(this.text.trim()) / 1000
+            onStreamFinished: root.tempC = (parseInt(this.text.trim()) || 0) / 1000
         }
     }
     Timer {
@@ -694,7 +830,85 @@ Scope {
         running: true
         repeat: true
         triggeredOnStart: true
-        onTriggered: tempProc.running = true
+        onTriggered: if (root.cpuTempPath) tempProc.running = true
+    }
+
+    // GPU usage — plain 0-100 integer, no radeontop needed. card1 is the
+    // discrete RX 9070 XT (PCI 03:00.0).
+    Process {
+        id: gpuUsageProc
+        command: ["cat", "/sys/class/drm/card1/device/gpu_busy_percent"]
+        stdout: StdioCollector {
+            onStreamFinished: root.gpuUsage = parseInt(this.text.trim()) || 0
+        }
+    }
+    // GPU temperature (edge sensor of the discrete amdgpu chip).
+    Process {
+        id: gpuTempProc
+        command: root.gpuTempPath ? ["cat", root.gpuTempPath] : ["true"]
+        stdout: StdioCollector {
+            onStreamFinished: root.gpuTempC = (parseInt(this.text.trim()) || 0) / 1000
+        }
+    }
+    // GPU VRAM (bytes -> GiB).
+    Process {
+        id: vramProc
+        command: ["sh", "-c",
+            "cat /sys/class/drm/card1/device/mem_info_vram_used; " +
+            "cat /sys/class/drm/card1/device/mem_info_vram_total"]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                const l = this.text.trim().split("\n");
+                if (l.length >= 2) {
+                    root.gpuVramUsedGiB = (parseInt(l[0]) || 0) / 1073741824;
+                    root.gpuVramTotalGiB = (parseInt(l[1]) || 0) / 1073741824;
+                }
+            }
+        }
+    }
+    // GPU board power (amdgpu hwmon power1_average, microwatts).
+    Process {
+        id: gpuPowerProc
+        command: root.gpuPowerPath ? ["cat", root.gpuPowerPath] : ["true"]
+        stdout: StdioCollector {
+            onStreamFinished: root.gpuPowerW = (parseInt(this.text.trim()) || 0) / 1000000
+        }
+    }
+    Timer {
+        interval: 2000
+        running: true
+        repeat: true
+        triggeredOnStart: true
+        onTriggered: {
+            gpuUsageProc.running = true;
+            vramProc.running = true;
+            if (root.gpuTempPath) gpuTempProc.running = true;
+            if (root.gpuPowerPath) gpuPowerProc.running = true;
+        }
+    }
+
+    // Free space on / and /mnt/gamedrive (bytes -> GiB), refreshed every minute.
+    Process {
+        id: diskProc
+        command: ["sh", "-c", "df -B1 --output=avail,target / /mnt/gamedrive 2>/dev/null | tail -n +2"]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                for (const line of this.text.trim().split("\n")) {
+                    const parts = line.trim().split(/\s+/);
+                    if (parts.length < 2) continue;
+                    const gib = (parseInt(parts[0]) || 0) / 1073741824;
+                    if (parts[1] === "/") root.diskRootFreeGiB = gib;
+                    else if (parts[1] === "/mnt/gamedrive") root.diskGamesFreeGiB = gib;
+                }
+            }
+        }
+    }
+    Timer {
+        interval: 60000
+        running: true
+        repeat: true
+        triggeredOnStart: true
+        onTriggered: diskProc.running = true
     }
 
     // Network — quick nmcli check. Wifi gets a signal-strength icon tier,

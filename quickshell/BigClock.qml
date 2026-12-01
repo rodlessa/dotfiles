@@ -27,8 +27,8 @@ PanelWindow {
         bottom: 24
         right: 24
     }
-    implicitWidth: timeCol.implicitWidth
-    implicitHeight: timeCol.implicitHeight
+    implicitWidth: clockArea.implicitWidth
+    implicitHeight: clockArea.implicitHeight
     color: "transparent"
     exclusiveZone: 0
 
@@ -37,6 +37,9 @@ PanelWindow {
     property string monthName: ""
     property string dayNum: ""
     property string weekday: ""
+
+    // Pure visual hover state (does not alter the hover/click or calendar logic).
+    readonly property bool hoverActive: hover.containsMouse || calPinned
 
     Timer {
         interval: 1000
@@ -53,73 +56,100 @@ PanelWindow {
         }
     }
 
-    RowLayout {
-        id: timeCol
-        spacing: 14
+    Item {
+        id: clockArea
+        implicitWidth: timeCol.implicitWidth
+        implicitHeight: timeCol.implicitHeight
 
-        Row {
-            Layout.alignment: Qt.AlignBottom
-            spacing: 6
-            Text {
-                text: clockWin.hhmm
-                color: clockWin.colFg
-                font.family: clockWin.fontFamily
-                font.pixelSize: 46
-                font.bold: true
-            }
-            Text {
-                text: clockWin.ampm
-                color: clockWin.colFg
-                opacity: 0.7
-                font.family: clockWin.fontFamily
-                font.pixelSize: 14
-                anchors.bottom: parent.bottom
-                anchors.bottomMargin: 8
-            }
-        }
+        RowLayout {
+            id: timeCol
+            anchors.fill: parent
+            spacing: 14
 
-        Rectangle { Layout.fillHeight: true; Layout.topMargin: 6; Layout.bottomMargin: 6; width: 2; color: clockWin.colBlue; opacity: 0.5 }
-
-        Column {
-            Layout.alignment: Qt.AlignVCenter
-            spacing: 0
-            Text {
-                text: clockWin.monthName
-                color: clockWin.colBlue
-                font.family: clockWin.fontFamily
-                font.pixelSize: 13
-                font.bold: true
-            }
-            Text {
-                text: clockWin.dayNum
-                color: clockWin.colFg
-                font.family: clockWin.fontFamily
-                font.pixelSize: 20
-                font.bold: true
-            }
-            Text {
-                text: clockWin.weekday
-                color: clockWin.colFg
-                opacity: 0.7
-                font.family: clockWin.fontFamily
-                font.pixelSize: 11
-            }
-        }
-
-        MouseArea {
-            Layout.fillWidth: true
-            Layout.fillHeight: true
-            hoverEnabled: true
-            id: hover
-            onHoveredChanged: {
-                if (hover.containsMouse && !calPinned) {
-                    viewYear = todayYear
-                    viewMonth = todayMonth
-                    viewState = "days"
+            RowLayout {
+                id: timeGroup
+                Layout.alignment: Qt.AlignBottom
+                spacing: 6
+                scale: clockWin.hoverActive ? 1.03 : 1.0
+                transformOrigin: Item.Left
+                Behavior on scale { SpringAnimation { spring: 4.5; damping: 0.32; epsilon: 0.004 } }
+                Text {
+                    text: clockWin.hhmm
+                    color: clockWin.colFg
+                    font.family: clockWin.fontFamily
+                    font.pixelSize: 46
+                    font.bold: true
+                }
+                Text {
+                    text: clockWin.ampm
+                    color: clockWin.colFg
+                    opacity: 0.7
+                    font.family: clockWin.fontFamily
+                    font.pixelSize: 14
+                    // Deterministic bottom alignment inside the layout; the
+                    // old anchors.bottom inside a Row was undefined behaviour.
+                    Layout.alignment: Qt.AlignBottom
+                    Layout.bottomMargin: 8
                 }
             }
-            onClicked: calPinned = !calPinned
+
+            Rectangle {
+                Layout.fillHeight: true
+                Layout.topMargin: 6
+                Layout.bottomMargin: 6
+                width: 2
+                color: clockWin.colBlue
+                opacity: clockWin.hoverActive ? 0.95 : 0.5
+                Behavior on opacity { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
+            }
+
+            Column {
+                id: dateGroup
+                Layout.alignment: Qt.AlignVCenter
+                spacing: 0
+                scale: clockWin.hoverActive ? 1.03 : 1.0
+                transformOrigin: Item.Right
+                Behavior on scale { SpringAnimation { spring: 4.5; damping: 0.32; epsilon: 0.004 } }
+                Text {
+                    text: clockWin.monthName
+                    color: clockWin.colBlue
+                    font.family: clockWin.fontFamily
+                    font.pixelSize: 13
+                    font.bold: true
+                }
+                Text {
+                    text: clockWin.dayNum
+                    color: clockWin.colFg
+                    font.family: clockWin.fontFamily
+                    font.pixelSize: 20
+                    font.bold: true
+                }
+                Text {
+                    text: clockWin.weekday
+                    color: clockWin.colFg
+                    opacity: 0.7
+                    font.family: clockWin.fontFamily
+                    font.pixelSize: 11
+                }
+            }
         }
+    }
+
+    // Whole-window hover/click target. The old MouseArea lived inside the
+    // RowLayout with Layout.fillWidth, which gets zero width when the layout
+    // has no spare space, so hovering the clock never worked.
+    MouseArea {
+        id: hover
+        anchors.fill: parent
+        hoverEnabled: true
+        onHoveredChanged: {
+            if (hover.containsMouse && !calPinned) {
+                viewYear = todayYear
+                viewMonth = todayMonth
+                viewState = "days"
+            }
+        }
+        onClicked: calPinned = !calPinned
     }
 
     // ---------------- Calendar state ----------------
@@ -152,31 +182,74 @@ PanelWindow {
     PopupWindow {
         id: calendarPopup
         anchor.window: clockWin
-        anchor.rect.x: clockWin.width / 2 - implicitWidth / 2
-        anchor.rect.y: -implicitHeight - 12
+        // Attach to the top edge of the clock window and grow upward, with no
+        // horizontal edge so Quickshell centers it on the anchor rect. The
+        // previous `anchor.rect.y: -implicitHeight - 12` moved the popup above
+        // the window in window-local coordinates, which the xdg/layer-shell
+        // positioner clamps or places off-screen. The 12px gap below the card
+        // is transparent padding instead of a negative offset.
+        anchor.rect.x: 0
+        anchor.rect.y: 0
+        anchor.rect.width: clockWin.width
+        anchor.rect.height: 1
+        anchor.edges: Edges.Top
+        anchor.gravity: Edges.Top
+        anchor.adjustment: PopupAdjustment.SlideX | PopupAdjustment.FlipY
         implicitWidth: 260
-        implicitHeight: 260
+        implicitHeight: 260 + 12
         color: "transparent"
-        visible: calPinned || hover.containsMouse || popupHover.hovered
 
+        property real animIn: 0
+        property bool closing: false
+        readonly property bool shown: calPinned || hover.containsMouse || popupHover.hovered
+        visible: shown || closing
+        onShownChanged: {
+            if (calendarPopup.shown) {
+                calendarPopup.closing = false
+                calendarPopup.animIn = 1
+            } else {
+                calendarPopup.animIn = 0
+                calendarPopup.closing = true
+                closeTimer.restart()
+            }
+        }
+        Behavior on animIn { SpringAnimation { spring: 4.5; damping: 0.32; epsilon: 0.004 } }
+        Timer { id: closeTimer; interval: 340; onTriggered: calendarPopup.closing = false }
+
+        // Hover target spans the whole popup surface, including the 12px
+        // transparent gap above the clock, so the popup doesn't flicker shut
+        // while the pointer crosses from the clock into the card.
         Rectangle {
             anchors.fill: parent
-            color: Qt.rgba(0.1176, 0.1176, 0.1804, 0.97)
-            radius: 12
-            border.color: clockWin.colBlue
-            border.width: 2
-
+            color: "transparent"
+            opacity: Math.min(1, Math.max(0, calendarPopup.animIn))
+            scale: 0.88 + 0.12 * calendarPopup.animIn
+            transformOrigin: Item.Bottom
+            transform: Translate { y: (1 - calendarPopup.animIn) * 14 }
             HoverHandler { id: popupHover }
+
+            // Card background, leaving a 12px transparent gap above the clock.
+            Rectangle {
+                anchors.fill: parent
+                anchors.bottomMargin: 12
+                color: Qt.rgba(clockWin.colBg.r, clockWin.colBg.g, clockWin.colBg.b, 0.97)
+                radius: 12
+                border.color: clockWin.colBlue
+                border.width: 2
+            }
 
             ColumnLayout {
                 anchors.fill: parent
-                anchors.margins: 12
+                anchors.topMargin: 12
+                anchors.leftMargin: 12
+                anchors.rightMargin: 12
+                anchors.bottomMargin: 24
                 spacing: 8
 
                 RowLayout {
                     Layout.fillWidth: true
                     Text {
-                        text: "‹"; color: clockWin.colFg; font.pixelSize: 16
+                        text: "‹"; color: clockWin.colFg; font.family: clockWin.fontFamily; font.pixelSize: 16
                         MouseArea { anchors.fill: parent; onClicked: calNavigate(-1) }
                     }
                     Item { Layout.fillWidth: true }
@@ -188,7 +261,7 @@ PanelWindow {
                         font.pixelSize: 13
                         MouseArea { anchors.fill: parent; onClicked: viewState = (viewState === "months" ? "days" : "months") }
                     }
-                    Text { text: " "; color: clockWin.colFg }
+                    Text { text: " "; color: clockWin.colFg; font.family: clockWin.fontFamily }
                     Text {
                         text: viewYear
                         color: clockWin.colBlue
@@ -199,7 +272,7 @@ PanelWindow {
                     }
                     Item { Layout.fillWidth: true }
                     Text {
-                        text: "›"; color: clockWin.colFg; font.pixelSize: 16
+                        text: "›"; color: clockWin.colFg; font.family: clockWin.fontFamily; font.pixelSize: 16
                         MouseArea { anchors.fill: parent; onClicked: calNavigate(1) }
                     }
                 }
@@ -241,6 +314,7 @@ PanelWindow {
                                 anchors.centerIn: parent
                                 text: valid ? dayNum : ""
                                 color: isToday ? clockWin.colBg : clockWin.colFg
+                                font.family: clockWin.fontFamily
                                 font.pixelSize: 12
                             }
                         }
@@ -267,6 +341,7 @@ PanelWindow {
                                 anchors.centerIn: parent
                                 text: parent.modelData
                                 color: parent.index === viewMonth ? clockWin.colBg : clockWin.colFg
+                                font.family: clockWin.fontFamily
                                 font.pixelSize: 12
                             }
                             MouseArea {
@@ -297,6 +372,7 @@ PanelWindow {
                                 anchors.centerIn: parent
                                 text: parent.yr
                                 color: parent.yr === viewYear ? clockWin.colBg : clockWin.colFg
+                                font.family: clockWin.fontFamily
                                 font.pixelSize: 12
                             }
                             MouseArea {
