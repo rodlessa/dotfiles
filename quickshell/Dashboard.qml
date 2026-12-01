@@ -1252,27 +1252,27 @@ PopupWindow {
 
                     TransportBtn {
                         glyph: "\uF074" // shuffle
-                        glyphSize: 14
+                        glyphSize: Math.round(14 * uiScale)
                         tint: (dash.player && dash.player.shuffleSupported && dash.player.shuffle) ? dash.colBlue : dash.colMuted
                         onActivated: if (dash.player && dash.player.shuffleSupported) dash.player.shuffle = !dash.player.shuffle
                     }
                     TransportBtn {
                         glyph: "\uF048" // step-backward
-                        glyphSize: 14
+                        glyphSize: Math.round(14 * uiScale)
                         tint: dash.colFg
                         onActivated: dash.player && dash.player.previous()
                     }
                     TransportBtn {
                         id: playPauseBtn
                         glyph: (dash.player && dash.player.isPlaying) ? "\uF04C" : "\uF04B" // pause / play
-                        glyphSize: 15
+                        glyphSize: Math.round(15 * uiScale)
                         tint: dash.colBlue
                         pill: true
                         onActivated: dash.player && dash.player.togglePlaying()
                     }
                     TransportBtn {
                         glyph: "\uF051" // step-forward
-                        glyphSize: 14
+                        glyphSize: Math.round(14 * uiScale)
                         tint: dash.colFg
                         onActivated: dash.player && dash.player.next()
                     }
@@ -1698,7 +1698,7 @@ PopupWindow {
 
             ShapePath {
                 strokeColor: Qt.rgba(gauge.trackColor.r, gauge.trackColor.g, gauge.trackColor.b, 0.22)
-                strokeWidth: gauge.compact ? 4 : 5
+                strokeWidth: Math.round((gauge.compact ? 4 : 5) * uiScale)
                 fillColor: "transparent"
                 capStyle: ShapePath.RoundCap
                 PathAngleArc {
@@ -1745,7 +1745,7 @@ PopupWindow {
                 text: Math.round(gauge.animValue * gauge.sweep * 100) + gauge.unit
                 color: gauge.numberColor
                 font.family: gauge.fontFamily
-                font.pixelSize: gauge.compact ? 12 : 15
+                font.pixelSize: Math.round((gauge.compact ? 12 : 15) * uiScale)
                 font.bold: true
             }
             Text {
@@ -1754,7 +1754,7 @@ PopupWindow {
                 text: gauge.subtitle
                 color: gauge.trackColor
                 font.family: gauge.fontFamily
-                font.pixelSize: gauge.compact ? 8 : 9
+                font.pixelSize: Math.round((gauge.compact ? 8 : 9) * uiScale)
             }
         }
     }
@@ -1765,14 +1765,14 @@ PopupWindow {
         id: tbtn
 
         property string glyph: ""
-        property int glyphSize: 14
+        property int glyphSize: Math.round(14 * uiScale)
         property color tint: "#cdd6f4"
         property bool pill: false
         property real pillScale: 1
         signal activated()
 
-        implicitWidth: 24
-        implicitHeight: 24
+        implicitWidth: Math.round(24 * uiScale)
+        implicitHeight: Math.round(24 * uiScale)
 
         scale: mouse.pressed ? 0.92 : 1
         Behavior on scale { SpringAnimation { spring: 6; damping: 0.45; epsilon: 0.005 } }

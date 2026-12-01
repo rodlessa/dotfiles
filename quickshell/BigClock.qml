@@ -532,7 +532,7 @@ PanelWindow {
                             color: clockWin.colFg
                             opacity: weekend ? 0.4 : 0.6
                             horizontalAlignment: Text.AlignHCenter
-                            Layout.preferredWidth: 28
+                            Layout.fillWidth: true
                             font.pixelSize: Math.round(11 * uiScale)
                         }
                     }
@@ -552,8 +552,8 @@ PanelWindow {
                             readonly property int fillerDay: dayNum <= 0
                                 ? calPrevMonthDays + dayNum
                                 : dayNum - calDaysInMonth
-                            Layout.preferredWidth: 28
-                            Layout.preferredHeight: 24
+                            Layout.fillWidth: true
+                            Layout.preferredHeight: Math.round(24 * uiScale)
                             radius: 6
                             color: isToday
                                 ? clockWin.colBlue
@@ -589,7 +589,7 @@ PanelWindow {
                             required property var modelData
                             required property int index
                             Layout.fillWidth: true
-                            Layout.preferredHeight: 30
+                            Layout.preferredHeight: Math.round(30 * uiScale)
                             radius: 6
                             color: index === viewMonth ? clockWin.colBlue : "transparent"
                             Text {
@@ -620,7 +620,7 @@ PanelWindow {
                             required property int index
                             readonly property int yr: calYearRangeStart + index
                             Layout.fillWidth: true
-                            Layout.preferredHeight: 30
+                            Layout.preferredHeight: Math.round(30 * uiScale)
                             radius: 6
                             color: yr === viewYear ? clockWin.colBlue : "transparent"
                             Text {

@@ -314,7 +314,7 @@ Item {
         property string glyph: ""
         property bool checked: false
         property color accent: root.colBlue
-        property int fontSize: 11
+        property int fontSize: Math.round(11 * uiScale)
         signal activated()
 
         radius: 6
@@ -503,7 +503,7 @@ Item {
                             label: modelData.name
                             checked: active
                             accent: root.colBlue
-                            fontSize: 9
+                            fontSize: Math.round(9 * uiScale)
                             onActivated: root.setLactWatts(modelData.watts)
                         }
                     }
