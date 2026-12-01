@@ -28,6 +28,31 @@ PopupWindow {
     readonly property string popoutKey: "wallpapers"
     property bool fastClose: false
     property bool grabReady: false
+    property double grabActivatedAt: 0
+    property int grabClearRetries: 0
+    property bool grabSuppressed: false
+
+    function handleGrabCleared() {
+        const fresh = Date.now() - wallpapers.grabActivatedAt < 600
+        if (fresh && wallpapers.grabClearRetries < 2) {
+            wallpapers.grabClearRetries++
+            wallpapers.grabReady = false
+            grabRearmTimer.restart()
+            return
+        }
+        if (fresh) {
+            wallpapers.grabSuppressed = true
+            return
+        }
+        wallpapers.close()
+    }
+
+    function state(): string {
+        return "open=" + wallpapers.open + " visible=" + wallpapers.visible
+            + " size=" + wallpapers.width + "x" + wallpapers.height
+            + " grab=" + (wallpapers.open && wallpapers.grabReady && !wallpapers.grabSuppressed)
+            + " suppressed=" + wallpapers.grabSuppressed
+    }
 
     property real animIn: 0
     property bool closing: false
@@ -44,6 +69,8 @@ PopupWindow {
             fastCloseAnim.stop()
             wallpapers.fastClose = false
             wallpapers.grabReady = false
+            wallpapers.grabClearRetries = 0
+            wallpapers.grabSuppressed = false
             grabDelay.restart()
             wallpapers.closing = false
             wallpapers.animIn = 1
@@ -58,6 +85,8 @@ PopupWindow {
                 wallpapers.animIn = 0
             }
             wallpapers.grabReady = false
+            wallpapers.grabClearRetries = 0
+            wallpapers.grabSuppressed = false
             grabDelay.stop()
             wallpapers.closing = true
             closeTimer.restart()
@@ -86,10 +115,12 @@ PopupWindow {
         }
     }
     HyprlandFocusGrab {
-        active: wallpapers.open && wallpapers.grabReady
+        active: wallpapers.open && wallpapers.grabReady && !wallpapers.grabSuppressed
         windows: wallpapers.anchorWindow ? [wallpapers, wallpapers.anchorWindow] : [wallpapers]
-        onCleared: wallpapers.close()
+        onActiveChanged: if (active) wallpapers.grabActivatedAt = Date.now()
+        onCleared: wallpapers.handleGrabCleared()
     }
+    Timer { id: grabRearmTimer; interval: 200; onTriggered: wallpapers.grabReady = true }
 
     function toggle() { wallpapers.open = !wallpapers.open }
     function close() { wallpapers.open = false }
@@ -99,6 +130,7 @@ PopupWindow {
         function open(): void { wallpapers.open = true }
         function close(): void { wallpapers.close() }
         function toggle(): void { wallpapers.toggle() }
+        function state(): string { return wallpapers.state() }
     }
 
     anchor.window: anchorWindow

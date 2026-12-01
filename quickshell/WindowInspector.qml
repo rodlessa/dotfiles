@@ -31,6 +31,31 @@ PopupWindow {
     readonly property string popoutKey: "inspector"
     property bool fastClose: false
     property bool grabReady: false
+    property double grabActivatedAt: 0
+    property int grabClearRetries: 0
+    property bool grabSuppressed: false
+
+    function handleGrabCleared() {
+        const fresh = Date.now() - inspector.grabActivatedAt < 600
+        if (fresh && inspector.grabClearRetries < 2) {
+            inspector.grabClearRetries++
+            inspector.grabReady = false
+            grabRearmTimer.restart()
+            return
+        }
+        if (fresh) {
+            inspector.grabSuppressed = true
+            return
+        }
+        inspector.close()
+    }
+
+    function state(): string {
+        return "open=" + inspector.open + " visible=" + inspector.visible
+            + " size=" + inspector.width + "x" + inspector.height
+            + " grab=" + (inspector.open && inspector.grabReady && !inspector.grabSuppressed)
+            + " suppressed=" + inspector.grabSuppressed
+    }
 
     // Open/close animation; keep the window alive during fade-out.
     property real animIn: 0
@@ -48,6 +73,8 @@ PopupWindow {
             fastCloseAnim.stop()
             inspector.fastClose = false
             inspector.grabReady = false
+            inspector.grabClearRetries = 0
+            inspector.grabSuppressed = false
             grabDelay.restart()
             inspector.closing = false
             inspector.animIn = 1
@@ -61,6 +88,8 @@ PopupWindow {
                 inspector.animIn = 0
             }
             inspector.grabReady = false
+            inspector.grabClearRetries = 0
+            inspector.grabSuppressed = false
             grabDelay.stop()
             inspector.closing = true
             closeTimer.restart()
@@ -89,10 +118,12 @@ PopupWindow {
         }
     }
     HyprlandFocusGrab {
-        active: inspector.open && inspector.grabReady
+        active: inspector.open && inspector.grabReady && !inspector.grabSuppressed
         windows: inspector.anchorWindow ? [inspector, inspector.anchorWindow] : [inspector]
-        onCleared: inspector.close()
+        onActiveChanged: if (active) inspector.grabActivatedAt = Date.now()
+        onCleared: inspector.handleGrabCleared()
     }
+    Timer { id: grabRearmTimer; interval: 200; onTriggered: inspector.grabReady = true }
 
     // Anchored to the bar: below it, right-aligned with the bar.
     anchor.window: anchorWindow
@@ -111,6 +142,7 @@ PopupWindow {
         function open(): void { inspector.open = true }
         function close(): void { inspector.close() }
         function toggle(): void { inspector.toggle() }
+        function state(): string { return inspector.state() }
     }
 
     readonly property var tl: Hyprland.activeToplevel

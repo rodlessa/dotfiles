@@ -1,6 +1,7 @@
 import QtQuick
 import Quickshell
 import Quickshell.Hyprland
+import Quickshell.Io
 import qs.Commons as Commons
 
 PopupWindow {
@@ -50,6 +51,31 @@ PopupWindow {
   property bool closing: false
   property bool fastClose: false
   property bool grabReady: false
+  property double grabActivatedAt: 0
+  property int grabClearRetries: 0
+  property bool grabSuppressed: false
+
+  function handleGrabCleared() {
+      const fresh = Date.now() - root.grabActivatedAt < 600
+      if (fresh && root.grabClearRetries < 2) {
+          root.grabClearRetries++
+          root.grabReady = false
+          grabRearmTimer.restart()
+          return
+      }
+      if (fresh) {
+          root.grabSuppressed = true
+          return
+      }
+      root.close()
+  }
+
+  function state(): string {
+      return "open=" + root.open + " visible=" + root.visible
+          + " size=" + root.width + "x" + root.height
+          + " grab=" + (root.open && root.grabReady && !root.grabSuppressed)
+          + " suppressed=" + root.grabSuppressed
+  }
   Behavior on animIn { enabled: !root.fastClose; SpringAnimation { spring: 4.5; damping: 0.32; epsilon: 0.004 } }
   Timer { id: closeTimer; interval: 340; onTriggered: root.closing = false }
 
@@ -86,6 +112,8 @@ PopupWindow {
       fastCloseAnim.stop()
       root.fastClose = false
       root.grabReady = false
+      root.grabClearRetries = 0
+      root.grabSuppressed = false
       grabDelay.restart()
       root.closing = false
       root.animIn = 1
@@ -99,6 +127,8 @@ PopupWindow {
         root.animIn = 0
       }
       root.grabReady = false
+      root.grabClearRetries = 0
+      root.grabSuppressed = false
       grabDelay.stop()
       root.closing = true
       closeTimer.restart()
@@ -107,9 +137,18 @@ PopupWindow {
   }
 
   HyprlandFocusGrab {
-    active: root.open && root.grabReady
+    active: root.open && root.grabReady && !root.grabSuppressed
     windows: root.anchorWindow ? [root, root.anchorWindow] : [root]
-    onCleared: root.close()
+    onActiveChanged: if (active) root.grabActivatedAt = Date.now()
+    onCleared: root.handleGrabCleared()
+  }
+  Timer { id: grabRearmTimer; interval: 200; onTriggered: root.grabReady = true }
+
+  IpcHandler {
+    target: "zeru.ports"
+    function open(): void { root.open = true }
+    function close(): void { root.close() }
+    function state(): string { return root.state() }
   }
 
   anchor {

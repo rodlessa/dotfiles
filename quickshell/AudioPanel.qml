@@ -29,6 +29,31 @@ PopupWindow {
     readonly property string popoutKey: "audio"
     property bool fastClose: false
     property bool grabReady: false
+    property double grabActivatedAt: 0
+    property int grabClearRetries: 0
+    property bool grabSuppressed: false
+
+    function handleGrabCleared() {
+        const fresh = Date.now() - audio.grabActivatedAt < 600
+        if (fresh && audio.grabClearRetries < 2) {
+            audio.grabClearRetries++
+            audio.grabReady = false
+            grabRearmTimer.restart()
+            return
+        }
+        if (fresh) {
+            audio.grabSuppressed = true
+            return
+        }
+        audio.close()
+    }
+
+    function state(): string {
+        return "open=" + audio.open + " visible=" + audio.visible
+            + " size=" + audio.width + "x" + audio.height
+            + " grab=" + (audio.open && audio.grabReady && !audio.grabSuppressed)
+            + " suppressed=" + audio.grabSuppressed
+    }
 
     // Open/close animation (keep the window mapped during fade-out).
     property real animIn: 0
@@ -46,6 +71,8 @@ PopupWindow {
             fastCloseAnim.stop()
             audio.fastClose = false
             audio.grabReady = false
+            audio.grabClearRetries = 0
+            audio.grabSuppressed = false
             grabDelay.restart()
             audio.closing = false
             audio.animIn = 1
@@ -60,6 +87,8 @@ PopupWindow {
                 audio.animIn = 0
             }
             audio.grabReady = false
+            audio.grabClearRetries = 0
+            audio.grabSuppressed = false
             grabDelay.stop()
             audio.closing = true
             closeTimer.restart()
@@ -88,10 +117,12 @@ PopupWindow {
         }
     }
     HyprlandFocusGrab {
-        active: audio.open && audio.grabReady
+        active: audio.open && audio.grabReady && !audio.grabSuppressed
         windows: audio.anchorWindow ? [audio, audio.anchorWindow] : [audio]
-        onCleared: audio.close()
+        onActiveChanged: if (active) audio.grabActivatedAt = Date.now()
+        onCleared: audio.handleGrabCleared()
     }
+    Timer { id: grabRearmTimer; interval: 200; onTriggered: audio.grabReady = true }
 
     function toggle() { audio.open = !audio.open }
     function close() { audio.open = false }
@@ -101,6 +132,7 @@ PopupWindow {
         function open(): void { audio.open = true }
         function close(): void { audio.close() }
         function toggle(): void { audio.toggle() }
+        function state(): string { return audio.state() }
     }
 
     anchor.window: anchorWindow

@@ -32,6 +32,31 @@ Item {
     readonly property string popoutKey: "notifications"
     property bool fastClose: false
     property bool grabReady: false
+    property double grabActivatedAt: 0
+    property int grabClearRetries: 0
+    property bool grabSuppressed: false
+
+    function handleGrabCleared() {
+        const fresh = Date.now() - root.grabActivatedAt < 600
+        if (fresh && root.grabClearRetries < 2) {
+            root.grabClearRetries++
+            root.grabReady = false
+            grabRearmTimer.restart()
+            return
+        }
+        if (fresh) {
+            root.grabSuppressed = true
+            return
+        }
+        root.close()
+    }
+
+    function state(): string {
+        return "open=" + root.panelOpen + " visible=" + panel.visible
+            + " size=" + panel.width + "x" + panel.height
+            + " grab=" + (root.panelOpen && root.grabReady && !root.grabSuppressed)
+            + " suppressed=" + root.grabSuppressed
+    }
     property int unreadCount: 0
     property bool dnd: false
 
@@ -90,6 +115,8 @@ Item {
             fastCloseAnim.stop()
             root.fastClose = false
             root.grabReady = false
+            root.grabClearRetries = 0
+            root.grabSuppressed = false
             grabDelay.restart()
             root.panelClosing = false
             root.panelAnim = 1
@@ -103,6 +130,8 @@ Item {
                 root.panelAnim = 0
             }
             root.grabReady = false
+            root.grabClearRetries = 0
+            root.grabSuppressed = false
             grabDelay.stop()
             root.panelClosing = true
             panelCloseTimer.restart()
@@ -131,10 +160,12 @@ Item {
         }
     }
     HyprlandFocusGrab {
-        active: root.panelOpen && root.grabReady
+        active: root.panelOpen && root.grabReady && !root.grabSuppressed
         windows: root.anchorWindow ? [panel, root.anchorWindow] : [panel]
-        onCleared: root.close()
+        onActiveChanged: if (active) root.grabActivatedAt = Date.now()
+        onCleared: root.handleGrabCleared()
     }
+    Timer { id: grabRearmTimer; interval: 200; onTriggered: root.grabReady = true }
 
     function open() { root.panelOpen = true; root.unreadCount = 0 }
     function close() { root.panelOpen = false }
@@ -145,6 +176,7 @@ Item {
         function open(): void { root.open() }
         function close(): void { root.close() }
         function toggle(): void { root.toggle() }
+        function state(): string { return root.state() }
     }
 
     NotificationServer {

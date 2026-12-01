@@ -291,6 +291,25 @@ RowLayout {
         readonly property string popoutKey: "dock-power"
         property bool fastClose: false
         property bool grabReady: false
+
+        property double grabActivatedAt: 0
+        property int grabClearRetries: 0
+        property bool grabSuppressed: false
+
+        function handleGrabCleared() {
+            const fresh = Date.now() - powerMenu.grabActivatedAt < 600
+            if (fresh && powerMenu.grabClearRetries < 2) {
+                powerMenu.grabClearRetries++
+                powerMenu.grabReady = false
+                grabRearmTimerPower.restart()
+                return
+            }
+            if (fresh) {
+                powerMenu.grabSuppressed = true
+                return
+            }
+            powerMenu.open = false
+        }
         property string armedAction: ""
 
         // Anchored to the bar (dock.anchorWindow): drops from the bar's
@@ -319,6 +338,8 @@ RowLayout {
                 fastCloseAnim.stop()
                 powerMenu.fastClose = false
                 powerMenu.grabReady = false
+                powerMenu.grabClearRetries = 0
+                powerMenu.grabSuppressed = false
                 grabDelaypowerMenu.restart()
                 powerMenu.closing = false
                 powerMenu.animIn = 1
@@ -332,6 +353,8 @@ RowLayout {
                     powerMenu.animIn = 0
                 }
                 powerMenu.grabReady = false
+                powerMenu.grabClearRetries = 0
+                powerMenu.grabSuppressed = false
                 grabDelaypowerMenu.stop()
                 powerMenu.closing = true
                 powerCloseTimer.restart()
@@ -361,10 +384,12 @@ RowLayout {
             }
         }
         HyprlandFocusGrab {
-            active: powerMenu.open && powerMenu.grabReady
+            active: powerMenu.open && powerMenu.grabReady && !powerMenu.grabSuppressed
             windows: dock.anchorWindow ? [powerMenu, dock.anchorWindow] : [powerMenu]
-            onCleared: powerMenu.open = false
+            onActiveChanged: if (active) powerMenu.grabActivatedAt = Date.now()
+            onCleared: powerMenu.handleGrabCleared()
         }
+        Timer { id: grabRearmTimerPower; interval: 200; onTriggered: powerMenu.grabReady = true }
 
         function labelFor(action, normal) {
             return powerMenu.armedAction === action ? "Confirm?" : normal
@@ -470,6 +495,25 @@ RowLayout {
         property bool fastClose: false
         property bool grabReady: false
 
+        property double grabActivatedAt: 0
+        property int grabClearRetries: 0
+        property bool grabSuppressed: false
+
+        function handleGrabCleared() {
+            const fresh = Date.now() - captureMenu.grabActivatedAt < 600
+            if (fresh && captureMenu.grabClearRetries < 2) {
+                captureMenu.grabClearRetries++
+                captureMenu.grabReady = false
+                grabRearmTimerCapture.restart()
+                return
+            }
+            if (fresh) {
+                captureMenu.grabSuppressed = true
+                return
+            }
+            captureMenu.open = false
+        }
+
         anchor.window: dock.anchorWindow
         anchor.rect.x: dock.anchorWindow ? dock.anchorWindow.width - implicitWidth - 12 : 0
         anchor.rect.y: dock.anchorWindow ? dock.anchorWindow.height : 0
@@ -492,6 +536,8 @@ RowLayout {
                 fastCloseAnim.stop()
                 captureMenu.fastClose = false
                 captureMenu.grabReady = false
+                captureMenu.grabClearRetries = 0
+                captureMenu.grabSuppressed = false
                 grabDelaycaptureMenu.restart()
                 captureMenu.closing = false
                 captureMenu.animIn = 1
@@ -505,6 +551,8 @@ RowLayout {
                     captureMenu.animIn = 0
                 }
                 captureMenu.grabReady = false
+                captureMenu.grabClearRetries = 0
+                captureMenu.grabSuppressed = false
                 grabDelaycaptureMenu.stop()
                 captureMenu.closing = true
                 captureCloseTimer.restart()
@@ -534,10 +582,12 @@ RowLayout {
             }
         }
         HyprlandFocusGrab {
-            active: captureMenu.open && captureMenu.grabReady
+            active: captureMenu.open && captureMenu.grabReady && !captureMenu.grabSuppressed
             windows: dock.anchorWindow ? [captureMenu, dock.anchorWindow] : [captureMenu]
-            onCleared: captureMenu.open = false
+            onActiveChanged: if (active) captureMenu.grabActivatedAt = Date.now()
+            onCleared: captureMenu.handleGrabCleared()
         }
+        Timer { id: grabRearmTimerCapture; interval: 200; onTriggered: captureMenu.grabReady = true }
 
         Rectangle {
             anchors.fill: parent
@@ -610,6 +660,26 @@ RowLayout {
                 }
             }
         }
+    }
+
+    function state(): string {
+        return "power: open=" + powerMenu.open + " visible=" + powerMenu.visible
+            + " size=" + powerMenu.width + "x" + powerMenu.height
+            + " grab=" + (powerMenu.open && powerMenu.grabReady && !powerMenu.grabSuppressed)
+            + " suppressed=" + powerMenu.grabSuppressed
+            + " | capture: open=" + captureMenu.open + " visible=" + captureMenu.visible
+            + " size=" + captureMenu.width + "x" + captureMenu.height
+            + " grab=" + (captureMenu.open && captureMenu.grabReady && !captureMenu.grabSuppressed)
+            + " suppressed=" + captureMenu.grabSuppressed
+    }
+
+    IpcHandler {
+        target: "zeru.dock"
+        function state(): string { return dock.state() }
+        function openPower(): void { powerMenu.open = true }
+        function closePower(): void { powerMenu.open = false }
+        function openCapture(): void { captureMenu.open = true }
+        function closeCapture(): void { captureMenu.open = false }
     }
 
     // ---- Self-contained icon button with hover feedback ----
