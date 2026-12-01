@@ -726,6 +726,14 @@ PopupWindow {
                             font.bold: true
                         }
 
+                        Text {
+                            text: "Claude"
+                            color: dash.colMuted
+                            font.family: dash.fontFamily
+                            font.pixelSize: 8
+                            Layout.fillWidth: true
+                        }
+
                         RowLayout {
                             Layout.alignment: Qt.AlignHCenter
                             spacing: 18
@@ -804,6 +812,15 @@ PopupWindow {
                             font.pixelSize: 8
                             Layout.fillWidth: true
                             elide: Text.ElideRight
+                        }
+
+                        Text {
+                            visible: dash.ocStatus === "linked" && dash.ocMeters
+                            text: "OpenCode"
+                            color: dash.colMuted
+                            font.family: dash.fontFamily
+                            font.pixelSize: 8
+                            Layout.fillWidth: true
                         }
 
                         RowLayout {
