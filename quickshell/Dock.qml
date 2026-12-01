@@ -442,7 +442,7 @@ RowLayout {
         Rectangle {
             anchors.fill: parent
             radius: 14
-            color: Qt.rgba(dock.colBg.r, dock.colBg.g, dock.colBg.b, 0.97)
+            color: Qt.rgba(dock.colBg.r, dock.colBg.g, dock.colBg.b, 1.0)
             border.color: Qt.rgba(dock.colBlue.r, dock.colBlue.g, dock.colBlue.b, 0.55)
             border.width: 1
             Rectangle {
@@ -639,7 +639,7 @@ RowLayout {
         Rectangle {
             anchors.fill: parent
             radius: 14
-            color: Qt.rgba(dock.colBg.r, dock.colBg.g, dock.colBg.b, 0.97)
+            color: Qt.rgba(dock.colBg.r, dock.colBg.g, dock.colBg.b, 1.0)
             border.color: Qt.rgba(dock.colBlue.r, dock.colBlue.g, dock.colBlue.b, 0.55)
             border.width: 1
             Rectangle {
@@ -763,7 +763,7 @@ RowLayout {
         Rectangle {
             anchors.fill: parent
             radius: 8
-            color: Qt.rgba(dock.colBg.r, dock.colBg.g, dock.colBg.b, 0.97)
+            color: Qt.rgba(dock.colBg.r, dock.colBg.g, dock.colBg.b, 1.0)
             border.color: Qt.rgba(dock.colBlue.r, dock.colBlue.g, dock.colBlue.b, 0.35)
             border.width: 1
             Text {
@@ -844,7 +844,11 @@ RowLayout {
             anchors.fill: parent
             hoverEnabled: true
             cursorShape: Qt.PointingHandCursor
-            onClicked: button.activated()
+            onClicked: {
+                dock.hideTooltip()
+                button.activated()
+            }
+            onPressed: dock.hideTooltip()
             onContainsMouseChanged: {
                 button.hoverChanged(button.idx, containsMouse)
                 if (containsMouse) dock.showTooltip(button, button.tooltip)

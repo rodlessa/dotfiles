@@ -24,7 +24,7 @@ Item {
     color: bar
       ? Qt.rgba(bar.foreground.r, bar.foreground.g, bar.foreground.b, 0.10)
       : Qt.rgba(1, 1, 1, 0.10)
-    opacity: widgetHover.hovered ? 1 : 0
+    opacity: (widgetHover.hovered || popup.open) ? 1 : 0
     Behavior on opacity { NumberAnimation { duration: 120; easing.type: Easing.OutCubic } }
   }
 
@@ -287,7 +287,7 @@ Item {
     anchors.horizontalCenter: parent.horizontalCenter
     anchors.bottom: parent.bottom
     anchors.bottomMargin: 1
-    width: widgetHover.hovered ? 12 : 0
+    width: (widgetHover.hovered || popup.open) ? 12 : 0
     height: 2
     radius: 1
     color: bar && bar.accent ? bar.accent : "#89b4fa"

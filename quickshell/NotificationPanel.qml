@@ -394,7 +394,7 @@ Item {
         Rectangle {
             anchors.fill: parent
             radius: 14
-            color: Qt.rgba(root.colBg.r, root.colBg.g, root.colBg.b, 0.97)
+            color: Qt.rgba(root.colBg.r, root.colBg.g, root.colBg.b, 1.0)
             border.color: Qt.rgba(root.colBlue.r, root.colBlue.g, root.colBlue.b, 0.55)
             border.width: 1
 
@@ -664,7 +664,7 @@ Item {
                     y: content.y + notifList.y + notifList.height - height
                     gradient: Gradient {
                         GradientStop { position: 0.0; color: "transparent" }
-                        GradientStop { position: 1.0; color: Qt.rgba(root.colBg.r, root.colBg.g, root.colBg.b, 0.97) }
+                        GradientStop { position: 1.0; color: Qt.rgba(root.colBg.r, root.colBg.g, root.colBg.b, 1.0) }
                     }
                 }
 
@@ -745,7 +745,7 @@ Item {
                     width: toastList.width
                     implicitHeight: toastInner.implicitHeight + 20
                     radius: 10
-                    color: Qt.rgba(root.colBg.r, root.colBg.g, root.colBg.b, 0.95)
+                    color: Qt.rgba(root.colBg.r, root.colBg.g, root.colBg.b, 1.0)
                     border.color: Qt.rgba(root.colBlue.r, root.colBlue.g, root.colBlue.b, 0.22)
                     border.width: 1
 

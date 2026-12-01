@@ -201,7 +201,7 @@ PopupWindow {
     id: card
     anchors.fill: parent
     radius: 14
-    color: Qt.rgba(root.bg.r, root.bg.g, root.bg.b, 0.97)
+    color: Qt.rgba(root.bg.r, root.bg.g, root.bg.b, 1.0)
     border.color: root.borderColor
     border.width: 2
     Rectangle {
@@ -338,7 +338,7 @@ PopupWindow {
           visible: listCol.implicitHeight > parent.height && !flick.atYEnd
           gradient: Gradient {
             GradientStop { position: 0.0; color: "transparent" }
-            GradientStop { position: 1.0; color: Qt.rgba(root.bg.r, root.bg.g, root.bg.b, 0.97) }
+            GradientStop { position: 1.0; color: Qt.rgba(root.bg.r, root.bg.g, root.bg.b, 1.0) }
           }
         }
 

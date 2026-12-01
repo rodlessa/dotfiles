@@ -335,7 +335,7 @@ PanelWindow {
             Rectangle {
                 anchors.fill: parent
                 anchors.bottomMargin: 12
-                color: Qt.rgba(clockWin.colBg.r, clockWin.colBg.g, clockWin.colBg.b, 0.97)
+                color: Qt.rgba(clockWin.colBg.r, clockWin.colBg.g, clockWin.colBg.b, 1.0)
                 radius: 14
                 border.color: Qt.rgba(clockWin.colBlue.r, clockWin.colBlue.g, clockWin.colBlue.b, 0.55)
                 border.width: 1

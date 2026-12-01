@@ -220,8 +220,8 @@ Scope {
                         width: parent.activeItem ? parent.activeItem.width : 0
                         x: parent.activeItem ? parent.activeItem.x : 0
                         color: Qt.rgba(root.colBlue.r, root.colBlue.g, root.colBlue.b, 0.14)
-                        border.width: 2
-                        border.color: root.colBlue
+                        border.width: 1
+                        border.color: Qt.rgba(root.colBlue.r, root.colBlue.g, root.colBlue.b, 0.55)
                         Behavior on x { NumberAnimation { duration: 220; easing.type: Easing.OutBack; easing.overshoot: 1.1 } }
                         Behavior on width { NumberAnimation { duration: 220; easing.type: Easing.OutBack; easing.overshoot: 1.1 } }
                     }
@@ -292,55 +292,7 @@ Scope {
                     Layout.maximumWidth: 560
                 }
 
-                Item {
-                    Layout.fillWidth: true
-                    implicitHeight: 26
-
-                    Rectangle {
-                        id: centerPill
-                        anchors.centerIn: parent
-                        height: 26
-                        radius: 10
-                        color: Qt.rgba(1, 1, 1, 0.04)
-                        width: centerLabel.width + 20
-                        property int tick: 0
-                        Timer {
-                            interval: 30000
-                            running: true
-                            repeat: true
-                            triggeredOnStart: true
-                            onTriggered: centerPill.tick++
-                        }
-
-                        Text {
-                            id: centerLabel
-                            anchors.centerIn: parent
-                            width: Math.min(implicitWidth, 380)
-                            text: {
-                                centerPill.tick
-                                const pl = root.barPlayer
-                                if (pl && pl.isPlaying)
-                                    return "♫ " + (pl.trackTitle || "Unknown") + " — " + (pl.trackArtist || "")
-                                return Qt.formatDateTime(new Date(), "ddd HH:mm")
-                            }
-                            color: root.colMuted
-                            font.family: root.fontFamily
-                            font.pixelSize: 11
-                            elide: Text.ElideRight
-                        }
-
-                        MouseArea {
-                            anchors.fill: parent
-                            enabled: !!root.barPlayer
-                            cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
-                            onClicked: {
-                                if (!root.barPlayer) return
-                                dashboardPanel.tabIndex = 1
-                                dashboardPanel.open = true
-                            }
-                        }
-                    }
-                }
+                Item { Layout.fillWidth: true; implicitHeight: 26 }
 
                 // ---------------- RIGHT: exchange, audio, net, cpu, mem, temp, tray ----------------
                 Text {
@@ -359,7 +311,7 @@ Scope {
                         anchors.fill: parent
                         radius: 8
                         color: Qt.rgba(root.colFg.r, root.colFg.g, root.colFg.b, 0.10)
-                        opacity: audioHover.hovered ? 1 : 0
+                        opacity: (audioHover.hovered || audioPanel.open) ? 1 : 0
                         Behavior on opacity { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
                     }
                     Text {
@@ -379,7 +331,7 @@ Scope {
                         anchors.horizontalCenter: parent.horizontalCenter
                         anchors.bottom: parent.bottom
                         anchors.bottomMargin: 1
-                        width: audioHover.hovered ? 12 : 0
+                        width: (audioHover.hovered || audioPanel.open) ? 12 : 0
                         height: 2
                         radius: 1
                         color: root.colBlue
@@ -393,14 +345,30 @@ Scope {
                     }
                 }
 
-                Text {
-                    Layout.maximumWidth: 130
-                    text: root.netText
-                    color: root.colFg
-                    font.family: root.fontFamily
-                    font.pixelSize: root.fontSize
-                    elide: Text.ElideRight
-                    HoverHandler { id: netHover }
+                Item {
+                    implicitWidth: netLabel.width + 12
+                    implicitHeight: 26
+
+                    Rectangle {
+                        anchors.fill: parent
+                        radius: 8
+                        color: Qt.rgba(root.colFg.r, root.colFg.g, root.colFg.b, 0.10)
+                        opacity: netHover.hovered ? 1 : 0
+                        Behavior on opacity { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
+                    }
+
+                    Text {
+                        id: netLabel
+                        anchors.centerIn: parent
+                        width: Math.min(implicitWidth, 120)
+                        text: root.netText
+                        color: root.colFg
+                        font.family: root.fontFamily
+                        font.pixelSize: root.fontSize
+                        elide: Text.ElideRight
+                        HoverHandler { id: netHover }
+                    }
+
                     Rectangle {
                         anchors.horizontalCenter: parent.horizontalCenter
                         anchors.bottom: parent.bottom
@@ -411,9 +379,9 @@ Scope {
                         color: root.colBlue
                         Behavior on width { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
                     }
+
                     MouseArea {
                         anchors.fill: parent
-                        anchors.margins: -4
                         cursorShape: Qt.PointingHandCursor
                         onClicked: netEditorProc.running = true
                     }
@@ -456,7 +424,7 @@ Scope {
                         anchors.fill: parent
                         radius: 8
                         color: Qt.rgba(root.colFg.r, root.colFg.g, root.colFg.b, 0.10)
-                        opacity: printMouse.containsMouse ? 1 : 0
+                        opacity: (printMouse.containsMouse || root.printPopupOpen) ? 1 : 0
                         Behavior on opacity { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
                     }
 
@@ -475,7 +443,7 @@ Scope {
                         anchors.horizontalCenter: parent.horizontalCenter
                         anchors.bottom: parent.bottom
                         anchors.bottomMargin: 1
-                        width: printMouse.containsMouse ? 12 : 0
+                        width: (printMouse.containsMouse || root.printPopupOpen) ? 12 : 0
                         height: 2
                         radius: 1
                         color: root.colBlue
@@ -523,6 +491,58 @@ Scope {
                         notifications: notificationPanel
                         inspector: windowInspectorPanel
                         wallpapers: wallpaperPanel
+                    }
+                }
+            }
+
+            // Centre pill: anchored to the bar itself (not to the flexible
+            // spacer), so it sits at the true bar centre and never drifts when
+            // the window title changes length.
+            Rectangle {
+                id: centerPill
+                z: 2
+                anchors.centerIn: parent
+                height: 26
+                width: Math.min(centerLabel.implicitWidth + 20, 400)
+                radius: 10
+                color: Qt.rgba(1, 1, 1, 0.04)
+
+                property int tick: 0
+                Timer {
+                    interval: 1000
+                    running: true
+                    repeat: true
+                    triggeredOnStart: true
+                    onTriggered: centerPill.tick++
+                }
+
+                readonly property bool hasTrack: !!(root.barPlayer && root.barPlayer.isPlaying)
+
+                Text {
+                    id: centerLabel
+                    anchors.centerIn: parent
+                    width: Math.min(implicitWidth, 380)
+                    text: {
+                        centerPill.tick
+                        const pl = root.barPlayer
+                        if (pl && pl.isPlaying)
+                            return "♫ " + (pl.trackTitle || "Unknown") + " — " + (pl.trackArtist || "")
+                        return Qt.formatDateTime(new Date(), "ddd HH:mm")
+                    }
+                    color: root.colMuted
+                    font.family: root.fontFamily
+                    font.pixelSize: 11
+                    elide: Text.ElideRight
+                }
+
+                MouseArea {
+                    anchors.fill: parent
+                    enabled: centerPill.hasTrack
+                    cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
+                    onClicked: {
+                        if (!centerPill.hasTrack) return
+                        dashboardPanel.tabIndex = 1
+                        dashboardPanel.open = true
                     }
                 }
             }
@@ -649,7 +669,7 @@ Scope {
 
         Rectangle {
             anchors.fill: parent
-            color: Qt.rgba(root.colBg.r, root.colBg.g, root.colBg.b, 0.97)
+            color: Qt.rgba(root.colBg.r, root.colBg.g, root.colBg.b, 1.0)
             radius: 14
             border.color: Qt.rgba(root.colBlue.r, root.colBlue.g, root.colBlue.b, 0.55)
             border.width: 1
@@ -1219,7 +1239,8 @@ Scope {
                     root.netText = "󰤭 Disconnected";
                     return;
                 }
-                const [type, , conn] = line.split(":");
+                const [type, , rawConn] = line.split(":");
+                const conn = (rawConn || "").replace(/ connection \d+$/, "");
                 if (type === "wifi") {
                     signalProc.running = true;
                     root._pendingConn = conn; // filled in once signalProc returns

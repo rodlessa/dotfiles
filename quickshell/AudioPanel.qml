@@ -258,7 +258,7 @@ PopupWindow {
     Rectangle {
         anchors.fill: parent
         radius: 14
-        color: Qt.rgba(audio.colBg.r, audio.colBg.g, audio.colBg.b, 0.97)
+        color: Qt.rgba(audio.colBg.r, audio.colBg.g, audio.colBg.b, 1.0)
         border.color: Qt.rgba(audio.colBlue.r, audio.colBlue.g, audio.colBlue.b, 0.55)
         border.width: 1
 

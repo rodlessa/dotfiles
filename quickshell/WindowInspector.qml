@@ -186,7 +186,7 @@ PopupWindow {
     Rectangle {
         anchors.fill: parent
         radius: 14
-        color: Qt.rgba(inspector.colBg.r, inspector.colBg.g, inspector.colBg.b, 0.97)
+        color: Qt.rgba(inspector.colBg.r, inspector.colBg.g, inspector.colBg.b, 1.0)
         border.color: Qt.rgba(inspector.colBlue.r, inspector.colBlue.g, inspector.colBlue.b, 0.55)
         border.width: 1
 
