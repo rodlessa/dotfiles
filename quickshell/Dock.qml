@@ -41,6 +41,23 @@ RowLayout {
     // Index of the currently hovered dock icon (for neighbour magnification).
     property int hoverIndex: -1
 
+    // Shared hover tooltip: 350 ms delay, one popup for every icon.
+    property string tipText: ""
+    property var tipItem: null
+    property bool tipVisible: false
+    function showTooltip(item, text) {
+        if (!text) return
+        dock.tipItem = item
+        dock.tipText = text
+        dock.tipVisible = false
+        tipTimer.restart()
+    }
+    function hideTooltip() {
+        tipTimer.stop()
+        dock.tipVisible = false
+    }
+    Timer { id: tipTimer; interval: 350; onTriggered: dock.tipVisible = true }
+
     spacing: 8
 
     // ---------------- Launcher ----------------
@@ -69,6 +86,7 @@ RowLayout {
             else if (dock.hoverIndex === i) dock.hoverIndex = -1
         }
         glyph: "\uF135" // rocket
+        tooltip: "Launcher"
         glyphColor: dock.colFg
         glyphSize: 15
         hoverColor: dock.colFg
@@ -86,6 +104,7 @@ RowLayout {
         }
         active: dock.dashboard ? dock.dashboard.open : false
         glyph: "\uDB81\uDD6E" // view-dashboard (U+F056E)
+        tooltip: "Dashboard"
         glyphColor: dock.thermalAlert ? dock.colRed : dock.colFg
         glyphSize: 17
         hoverColor: dock.colFg
@@ -103,6 +122,7 @@ RowLayout {
         }
         active: dock.notifications ? dock.notifications.panelOpen : false
         glyph: "\uDB80\uDC9A" // bell (U+F009A)
+        tooltip: "Notifications"
         glyphColor: dock.colFg
         glyphSize: 14
         hoverColor: dock.colFg
@@ -150,6 +170,7 @@ RowLayout {
         }
         active: dock.inspector ? dock.inspector.open : false
         glyph: "\uDB80\uDF49" // magnify (U+F0349)
+        tooltip: "Window inspector"
         glyphColor: dock.colFg
         glyphSize: 14
         hoverColor: dock.colFg
@@ -167,6 +188,7 @@ RowLayout {
         }
         active: dock.wallpapers ? dock.wallpapers.open : false
         glyph: "\uF03E" // image
+        tooltip: "Wallpapers"
         glyphColor: dock.colFg
         glyphSize: 14
         hoverColor: dock.colFg
@@ -176,6 +198,7 @@ RowLayout {
 
     // ---- Quick capture ----
     DockIcon {
+        id: captureBtn
         idx: 5
         hoverIndex: dock.hoverIndex
         onHoverChanged: (i, hov) => {
@@ -184,6 +207,7 @@ RowLayout {
         }
         active: captureMenu.open
         glyph: "\uF030" // camera
+        tooltip: "Capture menu"
         glyphColor: dock.colFg
         glyphSize: 14
         hoverColor: dock.colFg
@@ -211,6 +235,7 @@ RowLayout {
         }
         readonly property var src: Pipewire.defaultAudioSource
         readonly property bool muted: src && src.audio ? src.audio.muted : false
+        tooltip: muted ? "Unmute microphone" : "Mute microphone"
 
         Connections {
             target: micBtn
@@ -245,6 +270,7 @@ RowLayout {
         }
         readonly property var adapter: Bluetooth.defaultAdapter
         readonly property bool on: adapter ? adapter.enabled : false
+        tooltip: "Bluetooth"
         readonly property bool enabling: adapter && adapter.state === BluetoothAdapterState.Enabling
 
         SequentialAnimation {
@@ -277,6 +303,7 @@ RowLayout {
         id: powerBtn
         active: powerMenu.open
         glyph: "\u23FB" // power symbol
+        tooltip: "Power menu"
         glyphColor: dock.colRed
         glyphSize: 17
         hoverColor: dock.colFg
@@ -318,7 +345,7 @@ RowLayout {
         // lines the menu up with it (fully reactive, no mapToItem()).
         anchor.window: dock.anchorWindow
         anchor.rect.x: dock.anchorWindow ? dock.anchorWindow.width - implicitWidth - 12 : 0
-        anchor.rect.y: dock.anchorWindow ? dock.anchorWindow.height : 0
+        anchor.rect.y: dock.anchorWindow ? dock.anchorWindow.height + 6 : 0
         anchor.adjustment: PopupAdjustment.SlideX
         implicitWidth: 190
         implicitHeight: menuCol.implicitHeight + 20
@@ -414,10 +441,10 @@ RowLayout {
 
         Rectangle {
             anchors.fill: parent
-            radius: 12
+            radius: 14
             color: Qt.rgba(dock.colBg.r, dock.colBg.g, dock.colBg.b, 0.97)
-            border.color: dock.colBlue
-            border.width: 2
+            border.color: Qt.rgba(dock.colBlue.r, dock.colBlue.g, dock.colBlue.b, 0.55)
+            border.width: 1
             Rectangle {
                 anchors.top: parent.top
                 anchors.left: parent.left
@@ -447,10 +474,10 @@ RowLayout {
 
                 Repeater {
                     model: [
-                        { key: "lock", label: "Lock", cmd: "loginctl lock-session" },
-                        { key: "logout", label: "Logout", cmd: "command -v hyprshutdown >/dev/null 2>&1 && hyprshutdown || hyprctl dispatch 'hl.dsp.exit()'" },
-                        { key: "reboot", label: "Reboot", cmd: "systemctl reboot" },
-                        { key: "shutdown", label: "Shutdown", cmd: "systemctl poweroff" }
+                        { key: "lock", label: "Lock", glyph: "\uF023", cmd: "loginctl lock-session" },
+                        { key: "logout", label: "Logout", glyph: "\uDB80\uDF43", cmd: "command -v hyprshutdown >/dev/null 2>&1 && hyprshutdown || hyprctl dispatch 'hl.dsp.exit()'" },
+                        { key: "reboot", label: "Reboot", glyph: "\uDB81\uDF09", cmd: "systemctl reboot" },
+                        { key: "shutdown", label: "Shutdown", glyph: "\u23FB", cmd: "systemctl poweroff" }
                     ]
                     delegate: Rectangle {
                         required property var modelData
@@ -466,13 +493,27 @@ RowLayout {
                         Behavior on color { ColorAnimation { duration: 140 } }
                         scale: powerMouse.pressed ? 0.96 : 1
                         Behavior on scale { SpringAnimation { spring: 6; damping: 0.45; epsilon: 0.005 } }
-                        Text {
-                            anchors.centerIn: parent
-                            text: powerMenu.labelFor(modelData.key, modelData.label)
-                            color: powerMenu.armedAction === modelData.key ? dock.colRed : dock.colFg
-                            font.family: dock.fontFamily
-                            font.pixelSize: 12
-                            Behavior on color { ColorAnimation { duration: 140 } }
+                        Row {
+                            anchors.left: parent.left
+                            anchors.leftMargin: 10
+                            anchors.verticalCenter: parent.verticalCenter
+                            spacing: 10
+                            Text {
+                                width: 16
+                                horizontalAlignment: Text.AlignHCenter
+                                text: modelData.glyph
+                                color: powerMenu.armedAction === modelData.key ? dock.colRed : dock.colMuted
+                                font.family: dock.fontFamily
+                                font.pixelSize: 12
+                                Behavior on color { ColorAnimation { duration: 140 } }
+                            }
+                            Text {
+                                text: powerMenu.labelFor(modelData.key, modelData.label)
+                                color: powerMenu.armedAction === modelData.key ? dock.colRed : dock.colFg
+                                font.family: dock.fontFamily
+                                font.pixelSize: 12
+                                Behavior on color { ColorAnimation { duration: 140 } }
+                            }
                         }
                         MouseArea {
                             id: powerMouse
@@ -515,8 +556,14 @@ RowLayout {
         }
 
         anchor.window: dock.anchorWindow
-        anchor.rect.x: dock.anchorWindow ? dock.anchorWindow.width - implicitWidth - 12 : 0
-        anchor.rect.y: dock.anchorWindow ? dock.anchorWindow.height : 0
+        anchor.rect.x: {
+            if (!dock.anchorWindow) return 0
+            const p = captureBtn.mapToItem(dock.anchorWindow.contentItem, 0, 0)
+            const cx = p.x + captureBtn.width / 2
+            return Math.max(8, Math.min(dock.anchorWindow.width - implicitWidth - 8,
+                cx - implicitWidth / 2))
+        }
+        anchor.rect.y: dock.anchorWindow ? dock.anchorWindow.height + 6 : 0
         anchor.adjustment: PopupAdjustment.SlideX
         implicitWidth: 170
         implicitHeight: capCol.implicitHeight + 20
@@ -533,7 +580,7 @@ RowLayout {
 
         onOpenChanged: {
             if (captureMenu.open) {
-                fastCloseAnim.stop()
+                fastCloseAnim2.stop()
                 captureMenu.fastClose = false
                 captureMenu.grabReady = false
                 captureMenu.grabClearRetries = 0
@@ -544,9 +591,9 @@ RowLayout {
                 if (dock.anchorWindow) dock.anchorWindow.requestPopout(captureMenu.popoutKey)
             } else {
                 if (captureMenu.fastClose) {
-                    fastCloseAnim.stop()
-                    fastCloseAnim.from = captureMenu.animIn
-                    fastCloseAnim.restart()
+                    fastCloseAnim2.stop()
+                    fastCloseAnim2.from = captureMenu.animIn
+                    fastCloseAnim2.restart()
                 } else {
                     captureMenu.animIn = 0
                 }
@@ -591,10 +638,10 @@ RowLayout {
 
         Rectangle {
             anchors.fill: parent
-            radius: 12
+            radius: 14
             color: Qt.rgba(dock.colBg.r, dock.colBg.g, dock.colBg.b, 0.97)
-            border.color: dock.colBlue
-            border.width: 2
+            border.color: Qt.rgba(dock.colBlue.r, dock.colBlue.g, dock.colBlue.b, 0.55)
+            border.width: 1
             Rectangle {
                 anchors.top: parent.top
                 anchors.left: parent.left
@@ -624,9 +671,9 @@ RowLayout {
 
                 Repeater {
                     model: [
-                        { label: "Region", mode: "region" },
-                        { label: "Window", mode: "window" },
-                        { label: "Screen", mode: "output" }
+                        { label: "Region", glyph: "\uDB82\uDE6D", mode: "region" },
+                        { label: "Window", glyph: "\uDB81\uDDAF", mode: "window" },
+                        { label: "Screen", glyph: "\uDB80\uDF79", mode: "output" }
                     ]
                     delegate: Rectangle {
                         required property var modelData
@@ -639,12 +686,25 @@ RowLayout {
                         scale: capMouse.pressed ? 0.96 : 1
                         Behavior on scale { SpringAnimation { spring: 6; damping: 0.45; epsilon: 0.005 } }
 
-                        Text {
-                            anchors.centerIn: parent
-                            text: modelData.label
-                            color: dock.colFg
-                            font.family: dock.fontFamily
-                            font.pixelSize: 11
+                        Row {
+                            anchors.left: parent.left
+                            anchors.leftMargin: 10
+                            anchors.verticalCenter: parent.verticalCenter
+                            spacing: 10
+                            Text {
+                                width: 16
+                                horizontalAlignment: Text.AlignHCenter
+                                text: modelData.glyph
+                                color: dock.colMuted
+                                font.family: dock.fontFamily
+                                font.pixelSize: 12
+                            }
+                            Text {
+                                text: modelData.label
+                                color: dock.colFg
+                                font.family: dock.fontFamily
+                                font.pixelSize: 11
+                            }
                         }
                         MouseArea {
                             id: capMouse
@@ -682,6 +742,41 @@ RowLayout {
         function closeCapture(): void { captureMenu.open = false }
     }
 
+    // ---------------- Hover tooltip ----------------
+    PopupWindow {
+        id: dockTip
+        anchor.window: dock.anchorWindow
+        visible: dock.tipVisible && dock.tipText !== "" && dock.anchorWindow !== null
+        color: "transparent"
+        implicitWidth: tipLabel.implicitWidth + 18
+        implicitHeight: 24
+
+        anchor.rect.x: {
+            if (!dock.anchorWindow || !dock.tipItem) return 0
+            const p = dock.tipItem.mapToItem(dock.anchorWindow.contentItem, 0, 0)
+            const cx = p.x + dock.tipItem.width / 2
+            return Math.max(6, Math.min(dock.anchorWindow.width - implicitWidth - 6,
+                cx - implicitWidth / 2))
+        }
+        anchor.rect.y: dock.anchorWindow ? dock.anchorWindow.height + 4 : 0
+
+        Rectangle {
+            anchors.fill: parent
+            radius: 8
+            color: Qt.rgba(dock.colBg.r, dock.colBg.g, dock.colBg.b, 0.97)
+            border.color: Qt.rgba(dock.colBlue.r, dock.colBlue.g, dock.colBlue.b, 0.35)
+            border.width: 1
+            Text {
+                id: tipLabel
+                anchors.centerIn: parent
+                text: dock.tipText
+                color: dock.colFg
+                font.family: dock.fontFamily
+                font.pixelSize: 10
+            }
+        }
+    }
+
     // ---- Self-contained icon button with hover feedback ----
     component DockIcon: Item {
         id: button
@@ -694,6 +789,7 @@ RowLayout {
         property int idx: -1
         property int hoverIndex: -1
         property bool active: false
+        property string tooltip: ""
         property real nudgeX: 0
         property real glyphPulse: 1
         signal activated()
@@ -749,7 +845,11 @@ RowLayout {
             hoverEnabled: true
             cursorShape: Qt.PointingHandCursor
             onClicked: button.activated()
-            onContainsMouseChanged: button.hoverChanged(button.idx, containsMouse)
+            onContainsMouseChanged: {
+                button.hoverChanged(button.idx, containsMouse)
+                if (containsMouse) dock.showTooltip(button, button.tooltip)
+                else dock.hideTooltip()
+            }
         }
     }
 }

@@ -21,6 +21,7 @@ PopupWindow {
     property color colFg
     property color colBlue
     property color colRed
+    property color colGreen
     property color colMuted: "#7f849c"
     property string fontFamily
 
@@ -128,7 +129,7 @@ PopupWindow {
     // Anchored to the bar: below it, right-aligned with the bar.
     anchor.window: anchorWindow
     anchor.rect.x: anchorWindow ? anchorWindow.width - implicitWidth - 12 : 0
-    anchor.rect.y: anchorWindow ? anchorWindow.height : 0
+    anchor.rect.y: anchorWindow ? anchorWindow.height + 6 : 0
     anchor.adjustment: PopupAdjustment.SlideX
     implicitWidth: 300
     implicitHeight: col.implicitHeight + 28
@@ -155,6 +156,22 @@ PopupWindow {
 
     Process { id: killProc }
 
+    // Click-to-copy feedback (Address / Class / Process id).
+    property string copiedKey: ""
+    Timer { id: copiedTimer; interval: 1200; onTriggered: inspector.copiedKey = "" }
+    Process {
+        id: clipboardProc
+        property string text: ""
+        command: ["sh", "-c", "printf '%s' \"$1\" | wl-copy", "sh", text]
+    }
+    function copyRow(label, value) {
+        if (!value) return
+        inspector.copiedKey = label
+        clipboardProc.text = value
+        clipboardProc.running = true
+        copiedTimer.restart()
+    }
+
     function runArmed(key, fn) {
         if (inspector.armedAction !== key) {
             inspector.armedAction = key
@@ -168,10 +185,10 @@ PopupWindow {
 
     Rectangle {
         anchors.fill: parent
-        radius: 12
+        radius: 14
         color: Qt.rgba(inspector.colBg.r, inspector.colBg.g, inspector.colBg.b, 0.97)
-        border.color: inspector.colBlue
-        border.width: 2
+        border.color: Qt.rgba(inspector.colBlue.r, inspector.colBlue.g, inspector.colBlue.b, 0.55)
+        border.width: 1
 
         Rectangle {
             anchors.top: parent.top
@@ -219,34 +236,70 @@ PopupWindow {
 
                 Repeater {
                     model: inspector.tl ? [
-                        ["Address", inspector.tl.address || ""],
-                        ["Class", inspector.info.class || ""],
-                        ["Position", inspector.pos[0] + ", " + inspector.pos[1]],
-                        ["Size", inspector.size[0] + " x " + inspector.size[1]],
-                        ["Workspace", inspector.tl.workspace ? (inspector.tl.workspace.name || "") : ""],
-                        ["Monitor", inspector.tl.monitor ? (inspector.tl.monitor.name || "") : ""],
-                        ["Process id", String(inspector.info.pid || "")],
-                        ["Floating", inspector.info.floating ? "yes" : "no"],
-                        ["Xwayland", inspector.info.xwayland ? "yes" : "no"],
-                        ["Pinned", inspector.info.pinned ? "yes" : "no"]
+                        ["Address", inspector.tl.address || "", "copy"],
+                        ["Class", inspector.info.class || "", "copy"],
+                        ["Position", inspector.pos[0] + ", " + inspector.pos[1], ""],
+                        ["Size", inspector.size[0] + " x " + inspector.size[1], ""],
+                        ["Workspace", inspector.tl.workspace ? (inspector.tl.workspace.name || "") : "", ""],
+                        ["Monitor", inspector.tl.monitor ? (inspector.tl.monitor.name || "") : "", ""],
+                        ["Process id", String(inspector.info.pid || ""), "copy"],
+                        ["Floating", inspector.info.floating ? "yes" : "no", "pill"],
+                        ["Xwayland", inspector.info.xwayland ? "yes" : "no", "pill"],
+                        ["Pinned", inspector.info.pinned ? "yes" : "no", "pill"]
                     ] : []
-                    delegate: Row {
+                    delegate: RowLayout {
                         required property var modelData
+                        Layout.fillWidth: true
+                        spacing: 10
+
                         Text {
                             text: modelData[0]
                             color: inspector.colMuted
                             font.family: inspector.fontFamily
                             font.pixelSize: 11
-                            width: 76
+                            Layout.preferredWidth: 76
                         }
+
                         Text {
-                            text: modelData[1]
-                            color: inspector.colFg
+                            visible: modelData[2] !== "pill"
+                            opacity: modelData[2] === "copy" ? (rowHover.hovered ? 1 : 0.92) : 1
+                            Layout.fillWidth: true
+                            text: inspector.copiedKey === modelData[0] ? "Copied" : modelData[1]
+                            color: inspector.copiedKey === modelData[0] ? inspector.colGreen : inspector.colFg
                             font.family: inspector.fontFamily
                             font.pixelSize: 11
                             elide: Text.ElideRight
-                            width: 110
+                            Behavior on color { ColorAnimation { duration: 140 } }
+
+                            HoverHandler { id: rowHover; enabled: modelData[2] === "copy" }
+                            MouseArea {
+                                anchors.fill: parent
+                                anchors.rightMargin: -4
+                                enabled: modelData[2] === "copy"
+                                cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
+                                onClicked: inspector.copyRow(modelData[0], modelData[1])
+                            }
                         }
+
+                        Rectangle {
+                            visible: modelData[2] === "pill"
+                            implicitWidth: pillText.implicitWidth + 12
+                            implicitHeight: 15
+                            radius: 7.5
+                            Layout.alignment: Qt.AlignLeft
+                            color: modelData[1] === "yes"
+                                ? Qt.rgba(inspector.colBlue.r, inspector.colBlue.g, inspector.colBlue.b, 0.18)
+                                : Qt.rgba(1, 1, 1, 0.06)
+                            Text {
+                                id: pillText
+                                anchors.centerIn: parent
+                                text: modelData[1]
+                                color: modelData[1] === "yes" ? inspector.colBlue : inspector.colMuted
+                                font.family: inspector.fontFamily
+                                font.pixelSize: 9
+                            }
+                        }
+
                     }
                 }
             }
@@ -396,7 +449,7 @@ PopupWindow {
                         color: chip.current
                             ? Qt.rgba(inspector.colBlue.r, inspector.colBlue.g, inspector.colBlue.b, 0.22)
                             : chipMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.08) : "transparent"
-                        border.color: chip.current ? inspector.colBlue : inspector.colMuted
+                        border.color: chip.current ? inspector.colBlue : Qt.rgba(1, 1, 1, 0.06)
                         border.width: 1
                         scale: chipMouse.containsMouse ? 1.12 : 1
                         Behavior on scale { SpringAnimation { spring: 6; damping: 0.45; epsilon: 0.005 } }

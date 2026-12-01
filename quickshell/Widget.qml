@@ -16,6 +16,18 @@ Item {
   implicitWidth: vertical ? (bar ? bar.barSize : 26) : row.implicitWidth + 14
   implicitHeight: vertical ? row.implicitHeight + 10 : (bar ? bar.barSize : 26)
 
+  HoverHandler { id: widgetHover }
+
+  Rectangle {
+    anchors.fill: parent
+    radius: 8
+    color: bar
+      ? Qt.rgba(bar.foreground.r, bar.foreground.g, bar.foreground.b, 0.10)
+      : Qt.rgba(1, 1, 1, 0.10)
+    opacity: widgetHover.hovered ? 1 : 0
+    Behavior on opacity { NumberAnimation { duration: 120; easing.type: Easing.OutCubic } }
+  }
+
   // Not every theme tunes bar.text for a light bar.background, so fall back
   // to a fixed dark tone rather than trust it blindly.
   function luminance(c) { return 0.299 * c.r + 0.587 * c.g + 0.114 * c.b }
@@ -56,6 +68,7 @@ Item {
     function open(): void { root.open() }
     function close(): void { root.close() }
     function toggle(): void { root.toggle() }
+    function state(): string { return popup.state() }
   }
 
   function keyFor(p) { return p.proto + ":" + p.port + ":" + p.pid }
@@ -268,6 +281,17 @@ Item {
       font.bold: true
       horizontalAlignment: Text.AlignHCenter
     }
+  }
+
+  Rectangle {
+    anchors.horizontalCenter: parent.horizontalCenter
+    anchors.bottom: parent.bottom
+    anchors.bottomMargin: 1
+    width: widgetHover.hovered ? 12 : 0
+    height: 2
+    radius: 1
+    color: bar && bar.accent ? bar.accent : "#89b4fa"
+    Behavior on width { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
   }
 
   PortsPopup {

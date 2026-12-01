@@ -22,6 +22,7 @@ PopupWindow {
     property color colBlue
     property color colGreen
     property color colRed
+    property color colWarn
     property color colMuted: "#7f849c"
     property string fontFamily
 
@@ -224,6 +225,35 @@ PopupWindow {
     property bool fastClose: false
     property bool grabReady: false
 
+    // Guard against Hyprland's passive-refocus focus-grab clear (0.57.2):
+    // a freshly created grab can be cleared with no user input. Retry once or
+    // twice, then keep the popup usable without a grab rather than vanishing.
+    property double grabActivatedAt: 0
+    property int grabClearRetries: 0
+    property bool grabSuppressed: false
+
+    function handleGrabCleared() {
+        const fresh = Date.now() - dash.grabActivatedAt < 600
+        if (fresh && dash.grabClearRetries < 2) {
+            dash.grabClearRetries++
+            dash.grabReady = false
+            grabRearmTimer.restart()
+            return
+        }
+        if (fresh) {
+            dash.grabSuppressed = true
+            return
+        }
+        dash.close()
+    }
+
+    function state(): string {
+        return "open=" + dash.open + " visible=" + dash.visible
+            + " size=" + dash.width + "x" + dash.height
+            + " grab=" + (dash.open && dash.grabReady && !dash.grabSuppressed)
+            + " suppressed=" + dash.grabSuppressed
+    }
+
     // Open/close animation. The Qt window is deleted when hidden, so it has to
     // stay visible until the fade-out finishes.
     property real animIn: 0
@@ -253,6 +283,8 @@ PopupWindow {
             fastCloseAnim.stop()
             dash.fastClose = false
             dash.grabReady = false
+            dash.grabClearRetries = 0
+            dash.grabSuppressed = false
             grabDelay.restart()
             dash.closing = false
             dash.animIn = 1
@@ -267,6 +299,8 @@ PopupWindow {
                 dash.animIn = 0
             }
             dash.grabReady = false
+            dash.grabClearRetries = 0
+            dash.grabSuppressed = false
             grabDelay.stop()
             dash.closing = true
             closeTimer.restart()
@@ -295,10 +329,12 @@ PopupWindow {
         }
     }
     HyprlandFocusGrab {
-        active: dash.open && dash.grabReady
+        active: dash.open && dash.grabReady && !dash.grabSuppressed
         windows: dash.anchorWindow ? [dash, dash.anchorWindow] : [dash]
-        onCleared: dash.close()
+        onActiveChanged: if (active) dash.grabActivatedAt = Date.now()
+        onCleared: dash.handleGrabCleared()
     }
+    Timer { id: grabRearmTimer; interval: 200; onTriggered: dash.grabReady = true }
     SequentialAnimation {
         id: memSweepAnim
         PauseAnimation { duration: 220 }
@@ -313,13 +349,14 @@ PopupWindow {
         function open(): void { dash.open = true }
         function close(): void { dash.close() }
         function toggle(): void { dash.toggle() }
+        function state(): string { return dash.state() }
     }
 
     // Anchored to the bar (the dock is inline now): open just below it,
     // right-aligned so it sits under its trigger icons.
     anchor.window: anchorWindow
     anchor.rect.x: anchorWindow ? anchorWindow.width - implicitWidth - 12 : 0
-    anchor.rect.y: anchorWindow ? anchorWindow.height : 0
+    anchor.rect.y: anchorWindow ? anchorWindow.height + 6 : 0
     anchor.adjustment: PopupAdjustment.SlideX
     implicitWidth: 340
     implicitHeight: col.implicitHeight + 28
@@ -450,8 +487,8 @@ PopupWindow {
         anchors.fill: parent
         radius: 14
         color: Qt.rgba(dash.colBg.r, dash.colBg.g, dash.colBg.b, 0.97)
-        border.color: dash.colBlue
-        border.width: 2
+        border.color: Qt.rgba(dash.colBlue.r, dash.colBlue.g, dash.colBlue.b, 0.55)
+        border.width: 1
 
         Rectangle {
             anchors.top: parent.top
@@ -579,17 +616,33 @@ PopupWindow {
                 Behavior on scale { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
                 spacing: 8
 
-                Text {
-                    text: "Uptime: " + (dash.uptimeText || "…")
-                    color: dash.colFg
-                    font.family: dash.fontFamily
-                    font.pixelSize: 12
-                }
-                Text {
-                    text: dash.sysHostname
-                    color: dash.colMuted
-                    font.family: dash.fontFamily
-                    font.pixelSize: 11
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 8
+
+                    Text {
+                        Layout.fillWidth: true
+                        elide: Text.ElideRight
+                        text: "up " + (dash.uptimeText || "…")
+                        color: dash.colFg
+                        font.family: dash.fontFamily
+                        font.pixelSize: 12
+                    }
+
+                    Rectangle {
+                        implicitWidth: hostLabel.implicitWidth + 12
+                        implicitHeight: 18
+                        radius: 9
+                        color: Qt.rgba(1, 1, 1, 0.06)
+                        Text {
+                            id: hostLabel
+                            anchors.centerIn: parent
+                            text: dash.sysHostname
+                            color: dash.colMuted
+                            font.family: dash.fontFamily
+                            font.pixelSize: 9
+                        }
+                    }
                 }
 
                 // ---- Services ----
@@ -597,6 +650,8 @@ PopupWindow {
                     Layout.fillWidth: true
                     radius: 8
                     color: Qt.rgba(1, 1, 1, 0.05)
+                    border.color: Qt.rgba(1, 1, 1, 0.06)
+                    border.width: 1
                     implicitHeight: servicesCol.implicitHeight + 16
 
                     ColumnLayout {
@@ -658,11 +713,14 @@ PopupWindow {
                                 }
                                 Text {
                                     id: refreshIcon
-                                    text: "\uF0450" // refresh
-                                    color: dash.colMuted
+                                    text: "\uDB81\uDC50" // refresh
+                                    color: refreshArea.containsMouse ? dash.colBlue : dash.colMuted
+                                    opacity: refreshArea.containsMouse ? 1 : 0.6
                                     font.family: dash.fontFamily
                                     font.pixelSize: 11
                                     property real spinAngle: 0
+                                    Behavior on color { ColorAnimation { duration: 140 } }
+                                    Behavior on opacity { NumberAnimation { duration: 140 } }
                                     rotation: spinAngle
                                     NumberAnimation {
                                         id: spinAnim
@@ -674,8 +732,10 @@ PopupWindow {
                                         easing.type: Easing.OutCubic
                                     }
                                     MouseArea {
+                                        id: refreshArea
                                         anchors.fill: parent
                                         anchors.margins: -5
+                                        hoverEnabled: true
                                         cursorShape: Qt.PointingHandCursor
                                         onClicked: {
                                             refreshIcon.spinAngle = 0
@@ -690,6 +750,14 @@ PopupWindow {
                         RowLayout {
                             Layout.fillWidth: true
                             spacing: 6
+                            Rectangle {
+                                width: 6
+                                height: 6
+                                radius: 3
+                                Layout.alignment: Qt.AlignVCenter
+                                color: dash.ollamaModel !== "" ? dash.colGreen : dash.colMuted
+                                opacity: dash.ollamaModel !== "" ? 1 : 0.5
+                            }
                             Text {
                                 text: dash.ollamaModel !== ""
                                     ? "ollama · " + dash.ollamaModel
@@ -710,6 +778,8 @@ PopupWindow {
                     Layout.fillWidth: true
                     radius: 8
                     color: Qt.rgba(1, 1, 1, 0.05)
+                    border.color: Qt.rgba(1, 1, 1, 0.06)
+                    border.width: 1
                     implicitHeight: usageCol.implicitHeight + 16
 
                     ColumnLayout {
@@ -727,10 +797,11 @@ PopupWindow {
                         }
 
                         Text {
-                            text: "Claude"
-                            color: dash.colMuted
+                            text: dash.claudeEntry("session") ? "Claude" : "Claude · syncing…"
+                            color: dash.colFg
+                            opacity: 0.75
                             font.family: dash.fontFamily
-                            font.pixelSize: 8
+                            font.pixelSize: 9
                             Layout.fillWidth: true
                         }
 
@@ -753,7 +824,7 @@ PopupWindow {
                                     warn: dash.usageWarn(dash.claudePct("session"))
                                     alarm: dash.usageAlarm(dash.claudePct("session"))
                                     accent: dash.colBlue
-                                    warnColor: "#fab387"
+                                    warnColor: dash.colWarn
                                     alarmColor: dash.colRed
                                     trackColor: dash.colMuted
                                     textColor: dash.colFg
@@ -764,7 +835,7 @@ PopupWindow {
                                     text: "Session"
                                     color: dash.colMuted
                                     font.family: dash.fontFamily
-                                    font.pixelSize: 8
+                                    font.pixelSize: 9
                                     horizontalAlignment: Text.AlignHCenter
                                 }
                             }
@@ -784,7 +855,7 @@ PopupWindow {
                                     warn: dash.usageWarn(dash.claudePct("week"))
                                     alarm: dash.usageAlarm(dash.claudePct("week"))
                                     accent: dash.colBlue
-                                    warnColor: "#fab387"
+                                    warnColor: dash.colWarn
                                     alarmColor: dash.colRed
                                     trackColor: dash.colMuted
                                     textColor: dash.colFg
@@ -795,7 +866,7 @@ PopupWindow {
                                     text: "Week"
                                     color: dash.colMuted
                                     font.family: dash.fontFamily
-                                    font.pixelSize: 8
+                                    font.pixelSize: 9
                                     horizontalAlignment: Text.AlignHCenter
                                 }
                             }
@@ -804,9 +875,19 @@ PopupWindow {
                         Text {
                             visible: dash.ocStatus === "linked" && dash.ocMeters
                             text: "OpenCode"
+                            color: dash.colFg
+                            opacity: 0.75
+                            font.family: dash.fontFamily
+                            font.pixelSize: 9
+                            Layout.fillWidth: true
+                        }
+                        Text {
+                            visible: !(dash.ocStatus === "linked" && dash.ocMeters)
+                            text: "OpenCode · " + (dash.ocStatus === "checking" ? "syncing…"
+                                : dash.ocStatus === "notlinked" ? "not linked" : "unavailable")
                             color: dash.colMuted
                             font.family: dash.fontFamily
-                            font.pixelSize: 8
+                            font.pixelSize: 9
                             Layout.fillWidth: true
                         }
 
@@ -830,7 +911,7 @@ PopupWindow {
                                     warn: dash.ocMeters && dash.ocMeters.rolling ? dash.usageWarn(dash.ocMeters.rolling.usedPct) : false
                                     alarm: dash.ocMeters && dash.ocMeters.rolling ? dash.usageAlarm(dash.ocMeters.rolling.usedPct) : false
                                     accent: dash.colBlue
-                                    warnColor: "#fab387"
+                                    warnColor: dash.colWarn
                                     alarmColor: dash.colRed
                                     trackColor: dash.colMuted
                                     textColor: dash.colFg
@@ -841,7 +922,7 @@ PopupWindow {
                                     text: "Rolling"
                                     color: dash.colMuted
                                     font.family: dash.fontFamily
-                                    font.pixelSize: 8
+                                    font.pixelSize: 9
                                     horizontalAlignment: Text.AlignHCenter
                                 }
                             }
@@ -861,7 +942,7 @@ PopupWindow {
                                     warn: dash.ocMeters && dash.ocMeters.weekly ? dash.usageWarn(dash.ocMeters.weekly.usedPct) : false
                                     alarm: dash.ocMeters && dash.ocMeters.weekly ? dash.usageAlarm(dash.ocMeters.weekly.usedPct) : false
                                     accent: dash.colBlue
-                                    warnColor: "#fab387"
+                                    warnColor: dash.colWarn
                                     alarmColor: dash.colRed
                                     trackColor: dash.colMuted
                                     textColor: dash.colFg
@@ -872,7 +953,7 @@ PopupWindow {
                                     text: "Weekly"
                                     color: dash.colMuted
                                     font.family: dash.fontFamily
-                                    font.pixelSize: 8
+                                    font.pixelSize: 9
                                     horizontalAlignment: Text.AlignHCenter
                                 }
                             }
@@ -892,7 +973,7 @@ PopupWindow {
                                     warn: dash.ocMeters && dash.ocMeters.monthly ? dash.usageWarn(dash.ocMeters.monthly.usedPct) : false
                                     alarm: dash.ocMeters && dash.ocMeters.monthly ? dash.usageAlarm(dash.ocMeters.monthly.usedPct) : false
                                     accent: dash.colBlue
-                                    warnColor: "#fab387"
+                                    warnColor: dash.colWarn
                                     alarmColor: dash.colRed
                                     trackColor: dash.colMuted
                                     textColor: dash.colFg
@@ -903,7 +984,7 @@ PopupWindow {
                                     text: "Monthly"
                                     color: dash.colMuted
                                     font.family: dash.fontFamily
-                                    font.pixelSize: 8
+                                    font.pixelSize: 9
                                     horizontalAlignment: Text.AlignHCenter
                                 }
                             }
@@ -914,14 +995,78 @@ PopupWindow {
 
                 Rectangle { Layout.fillWidth: true; height: 1; color: dash.colMuted; opacity: 0.2 }
 
-                Text {
+                Rectangle {
+                    id: miniPlayer
                     visible: !!dash.player
-                    text: dash.player ? ("♫ " + (dash.player.trackTitle || "Unknown") + " — " + (dash.player.trackArtist || "")) : ""
-                    color: dash.colBlue
-                    font.family: dash.fontFamily
-                    font.pixelSize: 11
-                    elide: Text.ElideRight
                     Layout.fillWidth: true
+                    implicitHeight: 42
+                    radius: 8
+                    color: Qt.rgba(1, 1, 1, miniHover.hovered ? 0.09 : 0.05)
+                    border.color: Qt.rgba(1, 1, 1, 0.06)
+                    border.width: 1
+                    Behavior on color { ColorAnimation { duration: 140 } }
+
+                    HoverHandler { id: miniHover }
+
+                    MouseArea {
+                        anchors.fill: parent
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: dash.tabIndex = 1
+                    }
+
+                    RowLayout {
+                        anchors.fill: parent
+                        anchors.leftMargin: 10
+                        anchors.rightMargin: 8
+                        spacing: 8
+
+                        Text {
+                            text: "♫"
+                            color: dash.colBlue
+                            font.family: dash.fontFamily
+                            font.pixelSize: 13
+                            Layout.alignment: Qt.AlignVCenter
+                        }
+
+                        Column {
+                            Layout.fillWidth: true
+                            spacing: 1
+                            Text {
+                                width: parent.width
+                                text: dash.player ? (dash.player.trackTitle || "Unknown title") : ""
+                                color: dash.colFg
+                                font.family: dash.fontFamily
+                                font.pixelSize: 11
+                                elide: Text.ElideRight
+                            }
+                            Text {
+                                width: parent.width
+                                text: dash.player ? (dash.player.trackArtist || "") : ""
+                                color: dash.colMuted
+                                font.family: dash.fontFamily
+                                font.pixelSize: 9
+                                elide: Text.ElideRight
+                            }
+                        }
+
+                        Text {
+                            text: dash.player && dash.player.isPlaying ? "\uF04C" : "\uF04B"
+                            color: playHover.containsMouse ? dash.colBlue : dash.colFg
+                            font.family: dash.fontFamily
+                            font.pixelSize: 14
+                            Behavior on color { ColorAnimation { duration: 120 } }
+                            MouseArea {
+                                id: playHover
+                                anchors.fill: parent
+                                anchors.margins: -6
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: {
+                                    if (dash.player) dash.player.togglePlaying()
+                                }
+                            }
+                        }
+                    }
                 }
                 Text {
                     visible: !dash.player
@@ -1173,10 +1318,10 @@ PopupWindow {
                     Behavior on cfgHeight { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
                     clip: true
 
-                    RowLayout {
+                    ColumnLayout {
                         id: cfgRow
                         width: parent.width
-                        spacing: 4
+                        spacing: 6
 
                         Text {
                             text: "Gauges"
@@ -1184,15 +1329,58 @@ PopupWindow {
                             font.family: dash.fontFamily
                             font.pixelSize: 9
                         }
-                        Item { Layout.fillWidth: true }
-                        MiniSwitch { checked: dash.cpuUsageOn; accent: dash.colBlue; onToggled: dash.cpuUsageOn = !dash.cpuUsageOn }
-                        Text { text: "CPU"; color: dash.colMuted; font.family: dash.fontFamily; font.pixelSize: 9 }
-                        MiniSwitch { checked: dash.cpuTempOn; accent: dash.colBlue; onToggled: dash.cpuTempOn = !dash.cpuTempOn }
-                        Text { text: "CPU°C"; color: dash.colMuted; font.family: dash.fontFamily; font.pixelSize: 9 }
-                        MiniSwitch { checked: dash.gpuUsageOn; accent: dash.colBlue; onToggled: dash.gpuUsageOn = !dash.gpuUsageOn }
-                        Text { text: "GPU"; color: dash.colMuted; font.family: dash.fontFamily; font.pixelSize: 9 }
-                        MiniSwitch { checked: dash.gpuTempOn; accent: dash.colBlue; onToggled: dash.gpuTempOn = !dash.gpuTempOn }
-                        Text { text: "GPU°C"; color: dash.colMuted; font.family: dash.fontFamily; font.pixelSize: 9 }
+                        GridLayout {
+                            Layout.fillWidth: true
+                            columns: 2
+                            columnSpacing: 6
+                            rowSpacing: 6
+
+                            Repeater {
+                                model: [
+                                    { label: "CPU usage", on: dash.cpuUsageOn, toggle: function() { dash.cpuUsageOn = !dash.cpuUsageOn } },
+                                    { label: "CPU °C", on: dash.cpuTempOn, toggle: function() { dash.cpuTempOn = !dash.cpuTempOn } },
+                                    { label: "GPU usage", on: dash.gpuUsageOn, toggle: function() { dash.gpuUsageOn = !dash.gpuUsageOn } },
+                                    { label: "GPU °C", on: dash.gpuTempOn, toggle: function() { dash.gpuTempOn = !dash.gpuTempOn } }
+                                ]
+                                delegate: Rectangle {
+                                    required property var modelData
+                                    Layout.fillWidth: true
+                                    Layout.preferredHeight: 26
+                                    radius: 6
+                                    color: modelData.on
+                                        ? Qt.rgba(dash.colBlue.r, dash.colBlue.g, dash.colBlue.b, 0.18)
+                                        : Qt.rgba(1, 1, 1, 0.06)
+                                    Behavior on color { ColorAnimation { duration: 140 } }
+
+                                    RowLayout {
+                                        anchors.fill: parent
+                                        anchors.leftMargin: 8
+                                        anchors.rightMargin: 8
+                                        spacing: 6
+
+                                        MiniSwitch {
+                                            checked: modelData.on
+                                            accent: dash.colBlue
+                                            onToggled: modelData.toggle()
+                                        }
+                                        Text {
+                                            text: modelData.label
+                                            color: modelData.on ? dash.colBlue : dash.colMuted
+                                            font.family: dash.fontFamily
+                                            font.pixelSize: 9
+                                            Layout.fillWidth: true
+                                            elide: Text.ElideRight
+                                        }
+                                    }
+
+                                    MouseArea {
+                                        anchors.fill: parent
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: modelData.toggle()
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
 
@@ -1207,6 +1395,8 @@ PopupWindow {
                         implicitHeight: cpuCard.implicitHeight + 16
                         radius: 8
                         color: Qt.rgba(1, 1, 1, 0.05)
+                    border.color: Qt.rgba(1, 1, 1, 0.06)
+                    border.width: 1
 
                         ColumnLayout {
                             id: cpuCard
@@ -1234,7 +1424,7 @@ PopupWindow {
                                     unit: "%"
                                     subtitle: "LOAD"
                                     accent: dash.colBlue
-                                    warnColor: "#fab387"
+                                    warnColor: dash.colWarn
                                     alarmColor: dash.colRed
                                     trackColor: dash.colMuted
                                     textColor: dash.colFg
@@ -1250,7 +1440,7 @@ PopupWindow {
                                     warn: dash.tempC >= 70 && dash.tempC < 85
                                     alarm: dash.tempC >= 85
                                     accent: dash.colBlue
-                                    warnColor: "#fab387"
+                                    warnColor: dash.colWarn
                                     alarmColor: dash.colRed
                                     trackColor: dash.colMuted
                                     textColor: dash.colFg
@@ -1267,6 +1457,8 @@ PopupWindow {
                         implicitHeight: gpuCard.implicitHeight + 16
                         radius: 8
                         color: Qt.rgba(1, 1, 1, 0.05)
+                    border.color: Qt.rgba(1, 1, 1, 0.06)
+                    border.width: 1
 
                         ColumnLayout {
                             id: gpuCard
@@ -1294,7 +1486,7 @@ PopupWindow {
                                     unit: "%"
                                     subtitle: "LOAD"
                                     accent: dash.colBlue
-                                    warnColor: "#fab387"
+                                    warnColor: dash.colWarn
                                     alarmColor: dash.colRed
                                     trackColor: dash.colMuted
                                     textColor: dash.colFg
@@ -1310,7 +1502,7 @@ PopupWindow {
                                     warn: dash.gpuTempC >= 70 && dash.gpuTempC < 85
                                     alarm: dash.gpuTempC >= 85
                                     accent: dash.colBlue
-                                    warnColor: "#fab387"
+                                    warnColor: dash.colWarn
                                     alarmColor: dash.colRed
                                     trackColor: dash.colMuted
                                     textColor: dash.colFg
@@ -1384,7 +1576,9 @@ PopupWindow {
                         height: parent.height
                         radius: 3
                         width: parent.width * Math.min(1, Math.max(0, dash.memUsage / 100)) * dash.memSweep
-                        color: dash.colBlue
+                        color: dash.memUsage >= 85 ? dash.colRed
+                             : dash.memUsage >= 70 ? dash.colWarn : dash.colBlue
+                        Behavior on color { ColorAnimation { duration: 200 } }
                         Behavior on width { enabled: dash.memSweep >= 1; NumberAnimation { duration: 260; easing.type: Easing.OutCubic } }
                     }
                 }
@@ -1392,14 +1586,39 @@ PopupWindow {
                 Rectangle { Layout.fillWidth: true; height: 1; color: dash.colMuted; opacity: 0.2; Layout.topMargin: 4 }
 
                 // ---- Storage ----
-                Text {
+                RowLayout {
                     Layout.fillWidth: true
-                    text: "Disk   /  " + dash.diskRootFreeGiB.toFixed(0) + " GiB free    ·    /mnt/gamedrive  "
-                        + dash.diskGamesFreeGiB.toFixed(0) + " GiB free"
-                    color: dash.colMuted
-                    font.family: dash.fontFamily
-                    font.pixelSize: 9
-                    horizontalAlignment: Text.AlignHCenter
+                    spacing: 6
+                    Text {
+                        text: "Disk /"
+                        color: dash.colMuted
+                        font.family: dash.fontFamily
+                        font.pixelSize: 9
+                    }
+                    Item { Layout.fillWidth: true }
+                    Text {
+                        text: dash.diskRootFreeGiB.toFixed(0) + " GiB free"
+                        color: dash.colFg
+                        font.family: dash.fontFamily
+                        font.pixelSize: 9
+                    }
+                }
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 6
+                    Text {
+                        text: "Disk /mnt/gamedrive"
+                        color: dash.colMuted
+                        font.family: dash.fontFamily
+                        font.pixelSize: 9
+                    }
+                    Item { Layout.fillWidth: true }
+                    Text {
+                        text: dash.diskGamesFreeGiB.toFixed(0) + " GiB free"
+                        color: dash.colFg
+                        font.family: dash.fontFamily
+                        font.pixelSize: 9
+                    }
                 }
 
                 // ---- Footer ----
@@ -1430,7 +1649,7 @@ PopupWindow {
         property bool warn: false
         property bool alarm: false
         property color accent: "#89b4fa"
-        property color warnColor: "#fab387"
+        property color warnColor: dash.colWarn
         property color alarmColor: "#f38ba8"
         property color trackColor: "#7f849c"
         property color textColor: "#cdd6f4"

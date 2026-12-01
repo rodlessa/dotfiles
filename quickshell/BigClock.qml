@@ -8,6 +8,7 @@ import QtQuick
 import QtQuick.Layouts
 import Quickshell
 import Quickshell.Wayland
+import Quickshell.Hyprland
 
 PanelWindow {
     id: clockWin
@@ -16,6 +17,7 @@ PanelWindow {
     property color colFg
     property color colBlue
     property string fontFamily
+    property var anchorWindow: null
 
     screen: Quickshell.screens.find(s => s.name === "DP-3") ?? Quickshell.screens[0]
 
@@ -27,10 +29,36 @@ PanelWindow {
         bottom: 24
         right: 24
     }
-    implicitWidth: clockArea.implicitWidth
-    implicitHeight: clockArea.implicitHeight
+    implicitWidth: clockArea.implicitWidth + 24
+    implicitHeight: clockArea.implicitHeight + 24
     color: "transparent"
     exclusiveZone: 0
+
+    // Readable floating card over windows instead of stamping raw text.
+    Rectangle {
+        anchors.fill: parent
+        radius: 14
+        color: Qt.rgba(clockWin.colBg.r, clockWin.colBg.g, clockWin.colBg.b, 0.80)
+        border.color: Qt.rgba(clockWin.colBlue.r, clockWin.colBlue.g, clockWin.colBlue.b, 0.35)
+        border.width: 1
+
+        Rectangle {
+            anchors.top: parent.top
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.topMargin: 3
+            anchors.leftMargin: 14
+            anchors.rightMargin: 14
+            height: 1
+            radius: 0.5
+            gradient: Gradient {
+                orientation: Gradient.Horizontal
+                GradientStop { position: 0.0; color: "transparent" }
+                GradientStop { position: 0.5; color: Qt.rgba(1, 1, 1, 0.12) }
+                GradientStop { position: 1.0; color: "transparent" }
+            }
+        }
+    }
 
     property string hhmm: ""
     property real tickOpacity: 1
@@ -74,6 +102,7 @@ PanelWindow {
 
     Item {
         id: clockArea
+        anchors.centerIn: parent
         implicitWidth: timeCol.implicitWidth
         implicitHeight: timeCol.implicitHeight
 
@@ -180,6 +209,61 @@ PanelWindow {
     property int viewMonth: (new Date()).getMonth()
     property string viewState: "days"
     property bool calPinned: false
+    property bool calendarGrabReady: false
+    property double calendarGrabAt: 0
+    property int calendarGrabRetries: 0
+    property bool calendarGrabSuppressed: false
+
+    function handleCalendarGrabCleared() {
+        const fresh = Date.now() - clockWin.calendarGrabAt < 600
+        if (fresh && clockWin.calendarGrabRetries < 2) {
+            clockWin.calendarGrabRetries++
+            clockWin.calendarGrabReady = false
+            calendarRearmTimer.restart()
+            return
+        }
+        if (fresh) {
+            clockWin.calendarGrabSuppressed = true
+            return
+        }
+        clockWin.calPinned = false
+    }
+
+    onCalPinnedChanged: {
+        if (calPinned) {
+            calendarGrabReady = false
+            calendarGrabRetries = 0
+            calendarGrabSuppressed = false
+            calendarGrabDelay.restart()
+            if (clockWin.anchorWindow) clockWin.anchorWindow.requestPopout("calendar")
+        } else {
+            calendarGrabReady = false
+            calendarGrabDelay.stop()
+            if (clockWin.anchorWindow && clockWin.anchorWindow.activePopout === "calendar")
+                clockWin.anchorWindow.releasePopout("calendar")
+        }
+    }
+    Timer { id: calendarGrabDelay; interval: 160; onTriggered: clockWin.calendarGrabReady = true }
+    Timer { id: calendarRearmTimer; interval: 200; onTriggered: clockWin.calendarGrabReady = true }
+
+    Connections {
+        target: clockWin.anchorWindow
+        ignoreUnknownSignals: true
+        function onActivePopoutChanged() {
+            if (clockWin.calPinned && clockWin.anchorWindow
+                    && clockWin.anchorWindow.activePopout !== "calendar")
+                clockWin.calPinned = false
+        }
+    }
+
+    HyprlandFocusGrab {
+        active: clockWin.calPinned && clockWin.calendarGrabReady && !clockWin.calendarGrabSuppressed
+        windows: clockWin.anchorWindow
+            ? [calendarPopup, clockWin, clockWin.anchorWindow]
+            : [calendarPopup, clockWin]
+        onActiveChanged: if (active) clockWin.calendarGrabAt = Date.now()
+        onCleared: clockWin.handleCalendarGrabCleared()
+    }
     readonly property int calDaysInMonth: new Date(viewYear, viewMonth + 1, 0).getDate()
     readonly property int calFirstWeekday: new Date(viewYear, viewMonth, 1).getDay()
     readonly property int calYearRangeStart: Math.floor(viewYear / 12) * 12
@@ -252,9 +336,26 @@ PanelWindow {
                 anchors.fill: parent
                 anchors.bottomMargin: 12
                 color: Qt.rgba(clockWin.colBg.r, clockWin.colBg.g, clockWin.colBg.b, 0.97)
-                radius: 12
-                border.color: clockWin.colBlue
-                border.width: 2
+                radius: 14
+                border.color: Qt.rgba(clockWin.colBlue.r, clockWin.colBlue.g, clockWin.colBlue.b, 0.55)
+                border.width: 1
+
+                Rectangle {
+                    anchors.top: parent.top
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    anchors.topMargin: 3
+                    anchors.leftMargin: 14
+                    anchors.rightMargin: 14
+                    height: 1
+                    radius: 0.5
+                    gradient: Gradient {
+                        orientation: Gradient.Horizontal
+                        GradientStop { position: 0.0; color: "transparent" }
+                        GradientStop { position: 0.5; color: Qt.rgba(1, 1, 1, 0.12) }
+                        GradientStop { position: 1.0; color: "transparent" }
+                    }
+                }
             }
 
             ColumnLayout {

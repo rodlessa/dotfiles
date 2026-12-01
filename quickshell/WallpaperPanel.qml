@@ -135,7 +135,7 @@ PopupWindow {
 
     anchor.window: anchorWindow
     anchor.rect.x: anchorWindow ? anchorWindow.width - implicitWidth - 12 : 0
-    anchor.rect.y: anchorWindow ? anchorWindow.height : 0
+    anchor.rect.y: anchorWindow ? anchorWindow.height + 6 : 0
     anchor.adjustment: PopupAdjustment.SlideX
     implicitWidth: 520
     implicitHeight: col.implicitHeight + 28
@@ -143,6 +143,11 @@ PopupWindow {
 
     property var items: []
     property string currentId: ""
+    property string filter: "all"
+    readonly property var shownItems: {
+        if (filter === "all") return items
+        return items.filter(function(it) { return (it.type || "") === filter })
+    }
 
     function refresh() {
         listProc.running = true
@@ -199,8 +204,8 @@ PopupWindow {
         anchors.fill: parent
         radius: 14
         color: Qt.rgba(wallpapers.colBg.r, wallpapers.colBg.g, wallpapers.colBg.b, 0.97)
-        border.color: wallpapers.colBlue
-        border.width: 2
+        border.color: Qt.rgba(wallpapers.colBlue.r, wallpapers.colBlue.g, wallpapers.colBlue.b, 0.55)
+        border.width: 1
 
         Rectangle {
             anchors.top: parent.top
@@ -240,21 +245,58 @@ PopupWindow {
                 }
                 Item { Layout.fillWidth: true }
                 Text {
-                    text: wallpapers.items.length + " items"
+                    text: wallpapers.shownItems.length + " items"
                     color: wallpapers.colMuted
                     font.family: wallpapers.fontFamily
                     font.pixelSize: 9
                 }
             }
 
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 6
+                Repeater {
+                    model: [
+                        { key: "all", label: "All" },
+                        { key: "static", label: "Static" },
+                        { key: "video", label: "Video" }
+                    ]
+                    delegate: Rectangle {
+                        required property var modelData
+                        readonly property bool active: wallpapers.filter === modelData.key
+                        implicitWidth: filterLabel.implicitWidth + 16
+                        implicitHeight: 22
+                        radius: 6
+                        color: active
+                            ? Qt.rgba(wallpapers.colBlue.r, wallpapers.colBlue.g, wallpapers.colBlue.b, 0.18)
+                            : Qt.rgba(1, 1, 1, 0.06)
+                        Behavior on color { ColorAnimation { duration: 140 } }
+                        Text {
+                            id: filterLabel
+                            anchors.centerIn: parent
+                            text: modelData.label
+                            color: parent.active ? wallpapers.colBlue : wallpapers.colMuted
+                            font.family: wallpapers.fontFamily
+                            font.pixelSize: 9
+                        }
+                        MouseArea {
+                            anchors.fill: parent
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: wallpapers.filter = modelData.key
+                        }
+                    }
+                }
+                Item { Layout.fillWidth: true }
+            }
+
             GridView {
                 id: grid
                 Layout.fillWidth: true
-                Layout.preferredHeight: 372
+                Layout.preferredHeight: 328
                 cellWidth: width / 4
                 cellHeight: 82
                 clip: true
-                model: wallpapers.items
+                model: wallpapers.shownItems
 
                 delegate: Item {
                     id: cell
@@ -316,7 +358,7 @@ PopupWindow {
                             anchors.right: parent.right
                             anchors.bottom: parent.bottom
                             height: 15
-                            color: Qt.rgba(0.05, 0.05, 0.08, 0.72)
+                            color: Qt.rgba(0.05, 0.05, 0.08, 0.82)
                         }
                         Text {
                             anchors.left: parent.left
@@ -331,6 +373,26 @@ PopupWindow {
                             elide: Text.ElideRight
                             height: 15
                             verticalAlignment: Text.AlignVCenter
+                        }
+
+                        Rectangle {
+                            visible: (modelData.type || "") === "video"
+                            anchors.top: parent.top
+                            anchors.left: parent.left
+                            anchors.margins: 4
+                            implicitWidth: videoLabel.implicitWidth + 8
+                            implicitHeight: 14
+                            radius: 4
+                            color: Qt.rgba(0.05, 0.05, 0.08, 0.72)
+                            Text {
+                                id: videoLabel
+                                anchors.centerIn: parent
+                                text: "VIDEO"
+                                color: "#e6e2ea"
+                                font.family: wallpapers.fontFamily
+                                font.pixelSize: 7
+                                font.bold: true
+                            }
                         }
 
                         Rectangle {
@@ -355,6 +417,19 @@ PopupWindow {
                     }
                 }
             }
+        }
+
+        // Slim scrollbar for the wallpaper grid.
+        Rectangle {
+            visible: grid.contentHeight > grid.height
+            x: col.x + grid.x + grid.width - 4
+            width: 3
+            height: Math.max(20, grid.height * grid.height / Math.max(1, grid.contentHeight))
+            y: col.y + grid.y
+                + (grid.contentY / Math.max(1, grid.contentHeight - grid.height))
+                * (grid.height - height)
+            radius: 1.5
+            color: Qt.rgba(wallpapers.colFg.r, wallpapers.colFg.g, wallpapers.colFg.b, 0.22)
         }
     }
 }

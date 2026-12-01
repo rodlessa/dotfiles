@@ -24,6 +24,7 @@ import Quickshell.Io
 import Quickshell.Hyprland
 import Quickshell.Services.Pipewire
 import Quickshell.Services.SystemTray
+import Quickshell.Services.Mpris
 import QtQuick
 import QtQuick.Layouts
 
@@ -38,15 +39,17 @@ Scope {
     property color colBg: palette.colBg ? palette.colBg : "#1e1e2e"      // base
     property color colFg: palette.colFg ? palette.colFg : "#cdd6f4"      // text
     property color colBlue: palette.colBlue ? palette.colBlue : "#89b4fa"    // accent / active border
-    property color colGreen: palette.colGreen ? palette.colGreen : "#a6e3a1"   // exchange rate
-    property color colRed: palette.colRed ? palette.colRed : "#f38ba8"     // urgent / critical
+    // Semantic state colors stay locked to Catppuccin Mocha; matugen only
+    // drives background/foreground/accent so states remain distinguishable.
+    property color colGreen: "#a6e3a1"   // ok / connected
+    property color colRed: "#f38ba8"     // urgent / critical
+    property color colWarn: "#fab387"    // warning tier
+    readonly property color colMuted: "#7f849c" // secondary text
 
-    // Crossfade the whole shell when matugen rewrites colors.json.
+    // Crossfade the palette-driven tokens when matugen rewrites colors.json.
     Behavior on colBg { ColorAnimation { duration: 450; easing.type: Easing.InOutQuad } }
     Behavior on colFg { ColorAnimation { duration: 450; easing.type: Easing.InOutQuad } }
     Behavior on colBlue { ColorAnimation { duration: 450; easing.type: Easing.InOutQuad } }
-    Behavior on colGreen { ColorAnimation { duration: 450; easing.type: Easing.InOutQuad } }
-    Behavior on colRed { ColorAnimation { duration: 450; easing.type: Easing.InOutQuad } }
     readonly property string fontFamily: "JetBrainsMono Nerd Font" 
     readonly property int fontSize: 13
     FileView {
@@ -64,6 +67,7 @@ Scope {
     }
     // ---- State ----
     property string exchangeText: "…"
+    readonly property var barPlayer: Mpris.players.values.length > 0 ? Mpris.players.values[0] : null
     property real cpuUsage: 0
     property real memUsage: 0
     property real tempC: 0
@@ -112,7 +116,7 @@ Scope {
     }
     function printSeverityColor(sev) {
         if (sev === "critical" || sev === "error" || sev === "offline") return root.colRed;
-        if (sev === "warn") return "#d19a66";           // Catppuccin peach
+        if (sev === "warn") return root.colWarn;
         if (sev === "unknown") return "#7f849c";        // Catppuccin overlay1
         return root.colFg;
     }
@@ -157,6 +161,10 @@ Scope {
         property string position: "top"
         property color foreground: root.colFg
         property color background: root.colBg
+        property color accent: root.colBlue
+        property color danger: root.colRed
+        property color warn: root.colWarn
+        property color muted: root.colMuted
         property string fontFamily: root.fontFamily
         property var activePopout: null
         function requestPopout(key) { bar.activePopout = key }
@@ -182,8 +190,8 @@ Scope {
             anchors.fill: parent
             color: Qt.rgba(root.colBg.r, root.colBg.g, root.colBg.b, 0.9) // was fixed Mocha navy
             radius: 15
-            border.color: root.colBlue
-            border.width: 2
+            border.color: Qt.rgba(root.colBlue.r, root.colBlue.g, root.colBlue.b, 0.55)
+            border.width: 1
 
             RowLayout {
                 anchors.fill: parent
@@ -281,10 +289,58 @@ Scope {
                     font.family: root.fontFamily
                     font.pixelSize: root.fontSize
                     elide: Text.ElideRight
-                    Layout.maximumWidth: 400
+                    Layout.maximumWidth: 560
                 }
 
-                Item { Layout.fillWidth: true } // spacer -> pushes everything right of it to the right edge
+                Item {
+                    Layout.fillWidth: true
+                    implicitHeight: 26
+
+                    Rectangle {
+                        id: centerPill
+                        anchors.centerIn: parent
+                        height: 26
+                        radius: 10
+                        color: Qt.rgba(1, 1, 1, 0.04)
+                        width: centerLabel.width + 20
+                        property int tick: 0
+                        Timer {
+                            interval: 30000
+                            running: true
+                            repeat: true
+                            triggeredOnStart: true
+                            onTriggered: centerPill.tick++
+                        }
+
+                        Text {
+                            id: centerLabel
+                            anchors.centerIn: parent
+                            width: Math.min(implicitWidth, 380)
+                            text: {
+                                centerPill.tick
+                                const pl = root.barPlayer
+                                if (pl && pl.isPlaying)
+                                    return "♫ " + (pl.trackTitle || "Unknown") + " — " + (pl.trackArtist || "")
+                                return Qt.formatDateTime(new Date(), "ddd HH:mm")
+                            }
+                            color: root.colMuted
+                            font.family: root.fontFamily
+                            font.pixelSize: 11
+                            elide: Text.ElideRight
+                        }
+
+                        MouseArea {
+                            anchors.fill: parent
+                            enabled: !!root.barPlayer
+                            cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
+                            onClicked: {
+                                if (!root.barPlayer) return
+                                dashboardPanel.tabIndex = 1
+                                dashboardPanel.open = true
+                            }
+                        }
+                    }
+                }
 
                 // ---------------- RIGHT: exchange, audio, net, cpu, mem, temp, tray ----------------
                 Text {
@@ -301,7 +357,7 @@ Scope {
 
                     Rectangle {
                         anchors.fill: parent
-                        radius: 6
+                        radius: 8
                         color: Qt.rgba(root.colFg.r, root.colFg.g, root.colFg.b, 0.10)
                         opacity: audioHover.hovered ? 1 : 0
                         Behavior on opacity { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
@@ -313,11 +369,21 @@ Scope {
                         text: {
                             if (!sink || !sink.audio) return "";
                             const pct = Math.round(sink.audio.volume * 100) + "%";
-                            return (sink.audio.muted ? "\uF026 " : "\uF028 ") + pct;
+                            return (sink.audio.muted ? "\uF026  " : "\uF028  ") + pct;
                         }
                         color: root.colFg
                         font.family: root.fontFamily
                         font.pixelSize: root.fontSize
+                    }
+                    Rectangle {
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        anchors.bottom: parent.bottom
+                        anchors.bottomMargin: 1
+                        width: audioHover.hovered ? 12 : 0
+                        height: 2
+                        radius: 1
+                        color: root.colBlue
+                        Behavior on width { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
                     }
                     HoverHandler { id: audioHover }
                     MouseArea {
@@ -328,10 +394,29 @@ Scope {
                 }
 
                 Text {
+                    Layout.maximumWidth: 130
                     text: root.netText
                     color: root.colFg
                     font.family: root.fontFamily
                     font.pixelSize: root.fontSize
+                    elide: Text.ElideRight
+                    HoverHandler { id: netHover }
+                    Rectangle {
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        anchors.bottom: parent.bottom
+                        anchors.bottomMargin: 1
+                        width: netHover.hovered ? 12 : 0
+                        height: 2
+                        radius: 1
+                        color: root.colBlue
+                        Behavior on width { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
+                    }
+                    MouseArea {
+                        anchors.fill: parent
+                        anchors.margins: -4
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: netEditorProc.running = true
+                    }
                 }
 
                 // ---------------- Portwatch Widget ----------------
@@ -369,7 +454,7 @@ Scope {
 
                     Rectangle {
                         anchors.fill: parent
-                        radius: 6
+                        radius: 8
                         color: Qt.rgba(root.colFg.r, root.colFg.g, root.colFg.b, 0.10)
                         opacity: printMouse.containsMouse ? 1 : 0
                         Behavior on opacity { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
@@ -386,6 +471,16 @@ Scope {
                         font.pixelSize: root.fontSize
                     }
 
+                    Rectangle {
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        anchors.bottom: parent.bottom
+                        anchors.bottomMargin: 1
+                        width: printMouse.containsMouse ? 12 : 0
+                        height: 2
+                        radius: 1
+                        color: root.colBlue
+                        Behavior on width { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
+                    }
                     MouseArea {
                         id: printMouse
                         anchors.fill: parent
@@ -406,20 +501,29 @@ Scope {
                 // ---------------- Dock (inline icon cluster) ----------------
                 // Previously a 48px left-edge sidebar; now embedded at the end
                 // of the bar's right section, freeing the screen space.
-                Dock {
-                    id: barDock
-                    anchorWindow: bar
-                    colBg: root.colBg
-                    colFg: root.colFg
-                    colBlue: root.colBlue
-                    colRed: root.colRed
-                    fontFamily: root.fontFamily
+                Rectangle {
+                    Layout.alignment: Qt.AlignVCenter
+                    Layout.preferredHeight: 32
+                    implicitWidth: barDock.implicitWidth + 12
+                    radius: 10
+                    color: Qt.rgba(1, 1, 1, 0.04)
 
-                    thermalAlert: root.tempC >= 85 || root.gpuTempC >= 85
-                    dashboard: dashboardPanel
-                    notifications: notificationPanel
-                    inspector: windowInspectorPanel
-                    wallpapers: wallpaperPanel
+                    Dock {
+                        id: barDock
+                        anchors.centerIn: parent
+                        anchorWindow: bar
+                        colBg: root.colBg
+                        colFg: root.colFg
+                        colBlue: root.colBlue
+                        colRed: root.colRed
+                        fontFamily: root.fontFamily
+
+                        thermalAlert: root.tempC >= 85 || root.gpuTempC >= 85
+                        dashboard: dashboardPanel
+                        notifications: notificationPanel
+                        inspector: windowInspectorPanel
+                        wallpapers: wallpaperPanel
+                    }
                 }
             }
         }
@@ -432,39 +536,143 @@ Scope {
     PopupWindow {
         id: printPopup
         anchor.window: bar
-        anchor.rect.x: printArea.mapToItem(bar, 0, 0).x
+        anchor.rect.x: printArea.mapToItem(bar.contentItem, 0, 0).x
             + printArea.width / 2 - implicitWidth / 2
-        anchor.rect.y: bar.height
+        anchor.rect.y: bar.height + 6
         implicitWidth: 300
         implicitHeight: Math.min(440, printPopupCol.implicitHeight + 24)
         color: "transparent"
 
+        readonly property string popoutKey: "printer"
         property bool open: root.printPopupOpen
         property real animIn: 0
         property bool closing: false
+        property bool fastClose: false
+        property bool grabReady: false
+        property double grabActivatedAt: 0
+        property int grabClearRetries: 0
+        property bool grabSuppressed: false
+
+        function handleGrabCleared() {
+            const fresh = Date.now() - printPopup.grabActivatedAt < 600
+            if (fresh && printPopup.grabClearRetries < 2) {
+                printPopup.grabClearRetries++
+                printPopup.grabReady = false
+                grabRearmTimer.restart()
+                return
+            }
+            if (fresh) {
+                printPopup.grabSuppressed = true
+                return
+            }
+            root.printPopupOpen = false
+        }
+
+        function close() { root.printPopupOpen = false }
+        function closeFast() {
+            if (!printPopup.open) return
+            printPopup.fastClose = true
+            printPopup.close()
+        }
+
+        function state(): string {
+            return "open=" + printPopup.open + " visible=" + printPopup.visible
+                + " size=" + printPopup.width + "x" + printPopup.height
+                + " grab=" + (printPopup.open && printPopup.grabReady && !printPopup.grabSuppressed)
+                + " suppressed=" + printPopup.grabSuppressed
+        }
+
         visible: open || closing
         onOpenChanged: {
             if (printPopup.open) {
+                fastCloseAnim.stop()
+                printPopup.fastClose = false
                 printPopup.closing = false
+                printPopup.grabReady = false
+                printPopup.grabClearRetries = 0
+                printPopup.grabSuppressed = false
+                grabDelay.restart()
                 printPopup.animIn = 1
+                bar.requestPopout(printPopup.popoutKey)
             } else {
-                printPopup.animIn = 0
+                if (printPopup.fastClose) {
+                    fastCloseAnim.stop()
+                    fastCloseAnim.from = printPopup.animIn
+                    fastCloseAnim.restart()
+                } else {
+                    printPopup.animIn = 0
+                }
+                printPopup.grabReady = false
+                printPopup.grabClearRetries = 0
+                printPopup.grabSuppressed = false
+                grabDelay.stop()
                 printPopup.closing = true
                 printCloseTimer.restart()
+                bar.releasePopout(printPopup.popoutKey)
             }
         }
-        Behavior on animIn { SpringAnimation { spring: 4.5; damping: 0.32; epsilon: 0.004 } }
+        Behavior on animIn { enabled: !printPopup.fastClose; SpringAnimation { spring: 4.5; damping: 0.32; epsilon: 0.004 } }
         Timer { id: printCloseTimer; interval: 340; onTriggered: printPopup.closing = false }
+        NumberAnimation {
+            id: fastCloseAnim
+            target: printPopup
+            property: "animIn"
+            to: 0
+            duration: 100
+            easing.type: Easing.OutCubic
+            onFinished: printPopup.fastClose = false
+        }
+        Timer { id: grabDelay; interval: 160; onTriggered: printPopup.grabReady = true }
+        Connections {
+            target: bar
+            ignoreUnknownSignals: true
+            function onActivePopoutChanged() {
+                if (printPopup.open && bar.activePopout !== printPopup.popoutKey)
+                    printPopup.closeFast()
+            }
+        }
+        HyprlandFocusGrab {
+            active: printPopup.open && printPopup.grabReady && !printPopup.grabSuppressed
+            windows: [printPopup, bar]
+            onActiveChanged: if (active) printPopup.grabActivatedAt = Date.now()
+            onCleared: printPopup.handleGrabCleared()
+        }
+        Timer { id: grabRearmTimer; interval: 200; onTriggered: printPopup.grabReady = true }
+
+        IpcHandler {
+            target: "zeru.printer"
+            function open(): void { root.printPopupOpen = true }
+            function close(): void { root.printPopupOpen = false }
+            function toggle(): void { root.printPopupOpen = !root.printPopupOpen }
+            function state(): string { return printPopup.state() }
+        }
 
         Rectangle {
             anchors.fill: parent
             color: Qt.rgba(root.colBg.r, root.colBg.g, root.colBg.b, 0.97)
-            radius: 12
-            border.color: root.colBlue
-            border.width: 2
+            radius: 14
+            border.color: Qt.rgba(root.colBlue.r, root.colBlue.g, root.colBlue.b, 0.55)
+            border.width: 1
+
+            Rectangle {
+                anchors.top: parent.top
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.topMargin: 3
+                anchors.leftMargin: 14
+                anchors.rightMargin: 14
+                height: 1
+                radius: 0.5
+                gradient: Gradient {
+                    orientation: Gradient.Horizontal
+                    GradientStop { position: 0.0; color: "transparent" }
+                    GradientStop { position: 0.5; color: Qt.rgba(1, 1, 1, 0.12) }
+                    GradientStop { position: 1.0; color: "transparent" }
+                }
+            }
             opacity: Math.min(1, Math.max(0, printPopup.animIn))
             scale: 0.88 + 0.12 * printPopup.animIn
-            transformOrigin: Item.TopRight
+            transformOrigin: Item.Top
             transform: Translate { y: (1 - printPopup.animIn) * -14 }
 
             Column {
@@ -516,6 +724,14 @@ Scope {
                     font.pixelSize: 11
                 }
 
+                Text {
+                    visible: !root.printReport && root.printError === ""
+                    text: "No printer data"
+                    color: "#7f849c"
+                    font.family: root.fontFamily
+                    font.pixelSize: 11
+                }
+
                 // ---- Supplies ----------------
                 Text {
                     visible: root.printReport && root.printReport.supplies
@@ -527,6 +743,7 @@ Scope {
                     font.bold: true
                 }
                 Repeater {
+                    visible: count > 0
                     model: root.printReport && root.printReport.supplies
                         ? root.printReport.supplies : []
                     delegate: Row {
@@ -558,7 +775,7 @@ Scope {
                                 Behavior on width { NumberAnimation { duration: 240; easing.type: Easing.OutCubic } }
                                 height: parent.height - 2
                                 radius: 3
-                                color: root.colBlue
+                                color: root.printSeverityColor(modelData.state || "ok")
                             }
                         }
                         Text {
@@ -583,6 +800,7 @@ Scope {
                     font.bold: true
                 }
                 Repeater {
+                    visible: count > 0
                     model: root.printReport && root.printReport.trays
                         ? root.printReport.trays : []
                     delegate: Text {
@@ -681,6 +899,7 @@ Scope {
         colFg: root.colFg
         colBlue: root.colBlue
         fontFamily: root.fontFamily
+        anchorWindow: bar
     }
 
     Dashboard {
@@ -690,6 +909,7 @@ Scope {
         colBlue: root.colBlue
         colGreen: root.colGreen
         colRed: root.colRed
+        colWarn: root.colWarn
         fontFamily: root.fontFamily
 
         anchorWindow: bar
@@ -729,6 +949,7 @@ Scope {
         colFg: root.colFg
         colBlue: root.colBlue
         colRed: root.colRed
+        colGreen: root.colGreen
         fontFamily: root.fontFamily
 
         anchorWindow: bar
@@ -986,6 +1207,7 @@ Scope {
         if (signal >= 20) return "󰤟";
         return "󰤯";
     }
+    Process { id: netEditorProc; command: ["nm-connection-editor"] }
     Process {
         id: netProc
         command: ["sh", "-c",

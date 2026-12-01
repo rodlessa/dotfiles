@@ -27,14 +27,15 @@ PopupWindow {
   readonly property string coordinatorKey: "ports"
   readonly property var anchorWindow: anchorItem ? anchorItem.QsWindow.window : null
   readonly property color bg: bar ? bar.background : Commons.Color.popups.background
-  readonly property color borderColor: Commons.Color.popups.border
-  readonly property color accent: Commons.Color.accent
-  readonly property color muted: Commons.Color.muted
-  readonly property color urgent: Commons.Color.urgent
+  readonly property color borderColor: bar && bar.accent ? bar.accent : Commons.Color.popups.border
+  readonly property color accent: bar && bar.accent ? bar.accent : Commons.Color.accent
+  readonly property color muted: bar && bar.muted ? bar.muted : Commons.Color.muted
+  readonly property color urgent: bar && bar.danger ? bar.danger : Commons.Color.urgent
 
   function luminance(c) { return 0.299 * c.r + 0.587 * c.g + 0.114 * c.b }
-  readonly property color fg: luminance(bg) > 0.6 ? "#1a1a1a" : Commons.Color.popups.text
-  readonly property color safeMuted: luminance(bg) > 0.6 ? "#5a5a5a" : Commons.Color.muted
+  readonly property color fg: luminance(bg) > 0.6 ? "#1a1a1a"
+      : (bar ? bar.foreground : Commons.Color.popups.text)
+  readonly property color safeMuted: luminance(bg) > 0.6 ? "#5a5a5a" : muted
   readonly property string fontFamily: bar ? bar.fontFamily : "monospace"
 
   readonly property int margin: 10
@@ -181,8 +182,12 @@ PopupWindow {
 
       var point = root.anchorWindow.contentItem.mapFromItem(target, localX, localY)
 
-      if (root.bar.position === "top" || root.bar.position === "bottom") {
+      if (root.bar.position === "top") {
         point.x = Math.max(root.margin, Math.min(point.x, root.anchorWindow.width - w - root.margin))
+        point.y = root.anchorWindow.height + 6
+      } else if (root.bar.position === "bottom") {
+        point.x = Math.max(root.margin, Math.min(point.x, root.anchorWindow.width - w - root.margin))
+        point.y = -h - 6
       } else {
         point.y = Math.max(root.margin, Math.min(point.y, root.anchorWindow.height - h - root.margin))
       }
@@ -196,7 +201,7 @@ PopupWindow {
     id: card
     anchors.fill: parent
     radius: 14
-    color: root.bg
+    color: Qt.rgba(root.bg.r, root.bg.g, root.bg.b, 0.97)
     border.color: root.borderColor
     border.width: 2
     Rectangle {
@@ -235,7 +240,7 @@ PopupWindow {
           text: "Listening Ports"
           color: root.fg
           font.family: root.fontFamily
-          font.pixelSize: 14
+          font.pixelSize: 13
           font.bold: true
           width: parent.width - refreshBtn.width
           anchors.verticalCenter: parent.verticalCenter
@@ -249,7 +254,7 @@ PopupWindow {
 
           Text {
             anchors.centerIn: parent
-            text: "\uF0450" // refresh
+            text: "\uDB81\uDC50" // refresh
             color: root.fg
             font.family: root.fontFamily
             font.pixelSize: 13
@@ -274,14 +279,18 @@ PopupWindow {
         font.pixelSize: 12
       }
 
-      Flickable {
-        id: flick
+      Item {
+        id: flickHost
         width: parent.width
-        height: Math.min(320, listCol.implicitHeight)
-        contentWidth: width
-        contentHeight: listCol.implicitHeight
-        clip: true
-        boundsBehavior: Flickable.StopAtBounds
+        height: Math.min(390, listCol.implicitHeight)
+
+        Flickable {
+          id: flick
+          anchors.fill: parent
+          contentWidth: width
+          contentHeight: listCol.implicitHeight
+          clip: true
+          boundsBehavior: Flickable.StopAtBounds
 
         Column {
           id: listCol
@@ -318,6 +327,31 @@ PopupWindow {
             model: root.systemExpanded ? root.systemPorts : []
             delegate: PortRow { width: listCol.width }
           }
+        }
+        }
+
+        Rectangle {
+          anchors.left: parent.left
+          anchors.right: parent.right
+          anchors.bottom: parent.bottom
+          height: 18
+          visible: listCol.implicitHeight > parent.height && !flick.atYEnd
+          gradient: Gradient {
+            GradientStop { position: 0.0; color: "transparent" }
+            GradientStop { position: 1.0; color: Qt.rgba(root.bg.r, root.bg.g, root.bg.b, 0.97) }
+          }
+        }
+
+        Rectangle {
+          anchors.right: parent.right
+          anchors.rightMargin: 2
+          width: 3
+          radius: 1.5
+          color: Qt.rgba(root.fg.r, root.fg.g, root.fg.b, 0.25)
+          visible: listCol.implicitHeight > flick.height
+          height: Math.max(24, flick.height * flick.height / Math.max(1, listCol.implicitHeight))
+          y: flick.contentY / Math.max(1, listCol.implicitHeight - flick.height)
+              * (flick.height - height)
         }
       }
     }
@@ -403,14 +437,36 @@ PopupWindow {
 
       Column {
         spacing: 1
-        width: 260
+        width: parent.width - 14
 
-        Text {
-          text: ":" + modelData.port
-          color: root.fg
-          font.family: root.fontFamily
-          font.pixelSize: 13
-          font.bold: true
+        Row {
+          spacing: 6
+
+          Text {
+            text: ":" + modelData.port
+            color: root.fg
+            font.family: root.fontFamily
+            font.pixelSize: 13
+            font.bold: true
+          }
+
+          Rectangle {
+            width: 26
+            height: 13
+            radius: 3
+            anchors.verticalCenter: parent.verticalCenter
+            color: modelData.proto === "tcp"
+              ? Qt.rgba(root.accent.r, root.accent.g, root.accent.b, 0.18)
+              : Qt.rgba(root.muted.r, root.muted.g, root.muted.b, 0.16)
+            Text {
+              anchors.centerIn: parent
+              text: modelData.proto.toUpperCase()
+              color: modelData.proto === "tcp" ? root.accent : root.safeMuted
+              font.family: root.fontFamily
+              font.pixelSize: 8
+              font.bold: true
+            }
+          }
         }
 
         Text {

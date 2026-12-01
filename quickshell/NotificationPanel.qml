@@ -59,14 +59,20 @@ Item {
     }
     property int unreadCount: 0
     property bool dnd: false
+    // Arrival clock time per notification id (Quickshell exposes no timestamp).
+    property var arrival: ({})
+    function stampArrival(n) {
+        const copy = Object.assign({}, root.arrival)
+        copy[String(n.id)] = Qt.formatDateTime(new Date(), "HH:mm")
+        root.arrival = copy
+    }
+    function arrivalOf(n) { return root.arrival[String(n.id)] || "" }
 
     // Quick toggles: hyprsunset (manual IPC override), hypridle pause and the
-    // LACT GPU power preset. Night light state is manual (hyprsunset's own
-    // scheduled profiles can override it at 7:30/21:00).
-    property bool nightLightOn: {
-        const h = (new Date()).getHours()
-        return h >= 21 || h < 7
-    }
+    // LACT GPU power preset. hyprsunset has no getter dispatcher, so the
+    // actual state is read back from the daemon's own journal entries
+    // ("Setting the temperature to X" vs "Resetting the matrix").
+    property bool nightLightOn: false
     property bool caffeineOn: false
     property int lactCap: 0
     property int lactMin: 0
@@ -84,6 +90,19 @@ Item {
             ? ["hyprctl", "hyprsunset", "temperature", "4500"]
             : ["hyprctl", "hyprsunset", "identity"]
         ctlProc.running = true
+    }
+    Process {
+        id: sunsetQuery
+        command: ["sh", "-c",
+            "journalctl --user -t hyprsunset -n 80 --no-pager 2>/dev/null " +
+            "| grep -E 'Setting the temperature|Resetting the matrix' | tail -1"]
+        stdout: StdioCollector {
+            waitForEnd: true
+            onStreamFinished: {
+                const t = this.text.trim()
+                if (t !== "") root.nightLightOn = t.indexOf("Setting the temperature") >= 0
+            }
+        }
     }
     function setCaffeine(on) {
         root.caffeineOn = on
@@ -120,6 +139,9 @@ Item {
             grabDelay.restart()
             root.panelClosing = false
             root.panelAnim = 1
+            sunsetQuery.running = true
+            wifiQuery.running = true
+            quickStatusProc.running = true
             if (root.anchorWindow) root.anchorWindow.requestPopout(root.popoutKey)
         } else {
             if (root.fastClose) {
@@ -185,6 +207,7 @@ Item {
         onNotification: function(notification) {
             notification.tracked = true
             root.unreadCount += 1
+            root.stampArrival(notification)
             if (!root.dnd) {
                 const life = notification.expireTimeout > 0 ? notification.expireTimeout : 6000
                 const entry = {
@@ -287,6 +310,7 @@ Item {
         id: tile
 
         property string label: ""
+        property string glyph: ""
         property bool checked: false
         property color accent: root.colBlue
         property int fontSize: 11
@@ -313,12 +337,24 @@ Item {
             color: Qt.rgba(tile.accent.r, tile.accent.g, tile.accent.b, 0.30)
         }
 
-        Text {
+        Row {
             anchors.centerIn: parent
-            text: tile.label
-            color: tile.checked ? tile.accent : root.colMuted
-            font.family: root.fontFamily
-            font.pixelSize: tile.fontSize
+            spacing: 6
+            Text {
+                visible: tile.glyph !== ""
+                text: tile.glyph
+                color: tile.checked ? tile.accent : root.colMuted
+                font.family: root.fontFamily
+                font.pixelSize: tile.fontSize + 2
+                anchors.verticalCenter: parent.verticalCenter
+            }
+            Text {
+                text: tile.label
+                color: tile.checked ? tile.accent : root.colMuted
+                font.family: root.fontFamily
+                font.pixelSize: tile.fontSize
+                anchors.verticalCenter: parent.verticalCenter
+            }
         }
 
         ParallelAnimation {
@@ -348,10 +384,10 @@ Item {
         // Anchored to the bar: below it, right-aligned with the bar.
         anchor.window: root.anchorWindow
         anchor.rect.x: root.anchorWindow ? root.anchorWindow.width - implicitWidth - 12 : 0
-        anchor.rect.y: root.anchorWindow ? root.anchorWindow.height : 0
+        anchor.rect.y: root.anchorWindow ? root.anchorWindow.height + 6 : 0
         anchor.adjustment: PopupAdjustment.SlideX
         implicitWidth: 320
-        implicitHeight: Math.min(480, content.implicitHeight + 28)
+        implicitHeight: Math.min(620, content.implicitHeight + 28)
         color: "transparent"
         visible: root.panelOpen || root.panelClosing
 
@@ -359,8 +395,8 @@ Item {
             anchors.fill: parent
             radius: 14
             color: Qt.rgba(root.colBg.r, root.colBg.g, root.colBg.b, 0.97)
-            border.color: root.colBlue
-            border.width: 2
+            border.color: Qt.rgba(root.colBlue.r, root.colBlue.g, root.colBlue.b, 0.55)
+            border.width: 1
 
             Rectangle {
                 anchors.top: parent.top
@@ -389,26 +425,16 @@ Item {
                 anchors.margins: 14
                 spacing: 10
 
-                RowLayout {
-                    Layout.fillWidth: true
-                    Text {
-                        text: "Notifications"
-                        color: root.colFg
-                        font.family: root.fontFamily
-                        font.bold: true
-                        font.pixelSize: 13
-                    }
-                    Item { Layout.fillWidth: true }
-                    Text {
-                        text: "Clear all"
-                        color: root.colMuted
-                        font.family: root.fontFamily
-                        font.pixelSize: 10
-                        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.clearAll() }
-                    }
+                // ---- Quick settings ----
+                Text {
+                    text: "Quick settings"
+                    color: root.colMuted
+                    opacity: 0.85
+                    font.family: root.fontFamily
+                    font.bold: true
+                    font.pixelSize: 9
                 }
 
-                // ---- Quick toggles ----
                 GridLayout {
                     Layout.fillWidth: true
                     columns: 2
@@ -419,6 +445,7 @@ Item {
                         Layout.fillWidth: true
                         Layout.preferredHeight: 30
                         label: "WiFi " + (root.wifiOn ? "on" : "off")
+                        glyph: "\uDB82\uDD28"
                         checked: root.wifiOn
                         accent: root.colBlue
                         onActivated: root.toggleWifi()
@@ -428,6 +455,7 @@ Item {
                         Layout.fillWidth: true
                         Layout.preferredHeight: 30
                         label: "DND " + (root.dnd ? "on" : "off")
+                        glyph: "\uDB80\uDC9B"
                         checked: root.dnd
                         accent: root.colRed
                         onActivated: root.dnd = !root.dnd
@@ -437,6 +465,7 @@ Item {
                         Layout.fillWidth: true
                         Layout.preferredHeight: 30
                         label: "Night " + (root.nightLightOn ? "on" : "off")
+                        glyph: "\uDB81\uDD94"
                         checked: root.nightLightOn
                         accent: root.colGreen
                         onActivated: root.setNightLight(!root.nightLightOn)
@@ -446,6 +475,7 @@ Item {
                         Layout.fillWidth: true
                         Layout.preferredHeight: 30
                         label: "Caffeine " + (root.caffeineOn ? "on" : "off")
+                        glyph: "\uDB80\uDD76"
                         checked: root.caffeineOn
                         accent: root.colBlue
                         onActivated: root.setCaffeine(!root.caffeineOn)
@@ -480,6 +510,50 @@ Item {
 
                 Rectangle { Layout.fillWidth: true; height: 1; color: root.colMuted; opacity: 0.2 }
 
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 6
+                    Text {
+                        text: "Notifications"
+                        color: root.colFg
+                        font.family: root.fontFamily
+                        font.bold: true
+                        font.pixelSize: 13
+                    }
+                    Rectangle {
+                        visible: server.trackedNotifications.values.length > 0
+                        implicitWidth: badgeLabel.implicitWidth + 10
+                        implicitHeight: 15
+                        radius: 8
+                        color: Qt.rgba(root.colBlue.r, root.colBlue.g, root.colBlue.b, 0.20)
+                        Text {
+                            id: badgeLabel
+                            anchors.centerIn: parent
+                            text: String(server.trackedNotifications.values.length)
+                            color: root.colBlue
+                            font.family: root.fontFamily
+                            font.bold: true
+                            font.pixelSize: 9
+                        }
+                    }
+                    Item { Layout.fillWidth: true }
+                    Text {
+                        text: "Clear all"
+                        color: root.colMuted
+                        opacity: server.trackedNotifications.values.length === 0 ? 0.35 : 1
+                        font.family: root.fontFamily
+                        font.pixelSize: 10
+                        Behavior on opacity { NumberAnimation { duration: 140 } }
+                        MouseArea {
+                            anchors.fill: parent
+                            anchors.margins: -4
+                            enabled: server.trackedNotifications.values.length > 0
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: root.clearAll()
+                        }
+                    }
+                }
+
                 Text {
                     visible: server.trackedNotifications.values.length === 0
                     text: "No notifications"
@@ -490,9 +564,10 @@ Item {
 
                 ListView {
                     Layout.fillWidth: true
-                    Layout.preferredHeight: Math.min(360, contentHeight)
+                    Layout.preferredHeight: Math.min(400, contentHeight)
                     clip: true
                     spacing: 6
+                    id: notifList
                     model: server.trackedNotifications.values
 
                     add: Transition {
@@ -512,11 +587,14 @@ Item {
                     }
 
                     delegate: Rectangle {
+                        id: notifCard
                         required property var modelData
                         width: ListView.view.width
                         implicitHeight: rowCol.implicitHeight + 20
                         radius: 8
                         color: Qt.rgba(1, 1, 1, 0.05)
+                        border.color: Qt.rgba(1, 1, 1, 0.06)
+                        border.width: 1
 
                         ColumnLayout {
                             id: rowCol
@@ -534,6 +612,14 @@ Item {
                                     font.pixelSize: 10
                                     Layout.fillWidth: true
                                     elide: Text.ElideRight
+                                }
+                                Text {
+                                    visible: text !== ""
+                                    text: root.arrivalOf(notifCard.modelData)
+                                    color: root.colMuted
+                                    opacity: 0.7
+                                    font.family: root.fontFamily
+                                    font.pixelSize: 9
                                 }
                                 Text {
                                     text: "✕"
@@ -567,6 +653,33 @@ Item {
                             }
                         }
                     }
+                }
+
+                // Bottom fade so a partially visible card reads as "more below".
+                Rectangle {
+                    visible: notifList.contentHeight > notifList.height && !notifList.atYEnd
+                    x: content.x + notifList.x
+                    width: notifList.width
+                    height: 18
+                    y: content.y + notifList.y + notifList.height - height
+                    gradient: Gradient {
+                        GradientStop { position: 0.0; color: "transparent" }
+                        GradientStop { position: 1.0; color: Qt.rgba(root.colBg.r, root.colBg.g, root.colBg.b, 0.97) }
+                    }
+                }
+
+                // Slim scroll indicator for the notification list.
+                Rectangle {
+                    visible: notifList.contentHeight > notifList.height
+                    x: content.x + notifList.x + notifList.width + 5
+                    width: 3
+                    height: Math.max(24, notifList.height * notifList.height
+                        / Math.max(1, notifList.contentHeight))
+                    y: content.y + notifList.y
+                        + (notifList.contentY / Math.max(1, notifList.contentHeight - notifList.height))
+                        * (notifList.height - height)
+                    radius: 1.5
+                    color: Qt.rgba(root.colFg.r, root.colFg.g, root.colFg.b, 0.30)
                 }
             }
         }

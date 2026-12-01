@@ -137,7 +137,7 @@ PopupWindow {
 
     anchor.window: anchorWindow
     anchor.rect.x: anchorWindow ? anchorWindow.width - implicitWidth - 12 : 0
-    anchor.rect.y: anchorWindow ? anchorWindow.height : 0
+    anchor.rect.y: anchorWindow ? anchorWindow.height + 6 : 0
     anchor.adjustment: PopupAdjustment.SlideX
     implicitWidth: 320
     implicitHeight: col.implicitHeight + 28
@@ -165,6 +165,16 @@ PopupWindow {
     function streamDetail(n) {
         const m = n.properties ? (n.properties["media.name"] || "") : ""
         return (m && m !== "playback") ? m : ""
+    }
+
+    readonly property var masterSink: Pipewire.defaultAudioSink
+    readonly property bool masterMuted: masterSink && masterSink.audio ? masterSink.audio.muted : false
+    readonly property real masterVolume: masterSink && masterSink.audio ? masterSink.audio.volume : 0
+    function setMasterVolume(v) {
+        if (masterSink && masterSink.audio) masterSink.audio.volume = v
+    }
+    function toggleMasterMute() {
+        if (masterSink && masterSink.audio) masterSink.audio.muted = !masterSink.audio.muted
     }
 
     // ---- EasyEffects state ----
@@ -249,8 +259,8 @@ PopupWindow {
         anchors.fill: parent
         radius: 14
         color: Qt.rgba(audio.colBg.r, audio.colBg.g, audio.colBg.b, 0.97)
-        border.color: audio.colBlue
-        border.width: 2
+        border.color: Qt.rgba(audio.colBlue.r, audio.colBlue.g, audio.colBlue.b, 0.55)
+        border.width: 1
 
         Rectangle {
             anchors.top: parent.top
@@ -294,6 +304,42 @@ PopupWindow {
                     color: audio.colMuted
                     font.family: audio.fontFamily
                     font.pixelSize: 9
+                }
+            }
+
+            // ---- Master volume (default sink) ----
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 8
+
+                Text {
+                    text: audio.masterMuted ? "\uF026" : "\uF028"
+                    color: audio.masterMuted ? audio.colRed : audio.colFg
+                    font.family: audio.fontFamily
+                    font.pixelSize: 13
+                    MouseArea {
+                        anchors.fill: parent
+                        anchors.margins: -6
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: audio.toggleMasterMute()
+                    }
+                }
+
+                VolSlider {
+                    Layout.fillWidth: true
+                    value: audio.masterVolume
+                    accent: audio.colBlue
+                    trackColor: audio.colMuted
+                    onMoved: (v) => audio.setMasterVolume(v)
+                }
+
+                Text {
+                    Layout.preferredWidth: 34
+                    horizontalAlignment: Text.AlignRight
+                    text: Math.round(audio.masterVolume * 100) + "%"
+                    color: audio.masterMuted ? audio.colMuted : audio.colFg
+                    font.family: audio.fontFamily
+                    font.pixelSize: 10
                 }
             }
 
@@ -414,11 +460,36 @@ PopupWindow {
                             Layout.fillWidth: true
                         }
                         Text {
+                            text: modelData.audio && modelData.audio.muted ? "\uF026" : "\uF028"
+                            color: modelData.audio && modelData.audio.muted ? audio.colRed : audio.colMuted
+                            font.family: audio.fontFamily
+                            font.pixelSize: 11
+                            MouseArea {
+                                anchors.fill: parent
+                                anchors.margins: -5
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: {
+                                    if (modelData.audio)
+                                        modelData.audio.muted = !modelData.audio.muted
+                                }
+                            }
+                        }
+                        Text {
                             text: Math.round((modelData.audio ? modelData.audio.volume : 0) * 100) + "%"
                             color: audio.colMuted
                             font.family: audio.fontFamily
                             font.pixelSize: 10
                         }
+                    }
+                    Text {
+                        visible: text !== ""
+                        text: audio.streamDetail(modelData)
+                        color: audio.colMuted
+                        opacity: 0.75
+                        font.family: audio.fontFamily
+                        font.pixelSize: 9
+                        elide: Text.ElideRight
+                        Layout.fillWidth: true
                     }
                     VolSlider {
                         Layout.fillWidth: true
@@ -454,7 +525,7 @@ PopupWindow {
                 Rectangle {
                     Layout.preferredWidth: 62
                     Layout.preferredHeight: 24
-                    radius: 5
+                    radius: 6
                     color: !audio.eeRunning
                         ? Qt.rgba(audio.colBlue.r, audio.colBlue.g, audio.colBlue.b, 0.16)
                         : audio.eeBypass
@@ -489,7 +560,7 @@ PopupWindow {
                         readonly property bool active: audio.eePreset === modelData
                         Layout.fillWidth: true
                         Layout.preferredHeight: 24
-                        radius: 5
+                        radius: 6
                         color: active
                             ? Qt.rgba(audio.colBlue.r, audio.colBlue.g, audio.colBlue.b, 0.18)
                             : Qt.rgba(1, 1, 1, 0.06)

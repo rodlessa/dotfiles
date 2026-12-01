@@ -1,0 +1,23 @@
+{
+  "plugins": {
+    "io.github.gabrielvincent.switcharoo": {
+      "source": "gabrielvincent/omarchy-switcharoo",
+      "manifest": true,
+      "installed_at": "2026-08-25T21:55:59",
+      "files": [
+        "Switcher.qml",
+        "tst_WindowModel.qml",
+        "WindowModel.js"
+      ],
+      "shims": [],
+      "ipc": [],
+      "requires": [
+        "hyprctl",
+        "jq",
+        "notify-send"
+      ],
+      "packages": [],
+      "widgets": []
+    }
+  }
+}
