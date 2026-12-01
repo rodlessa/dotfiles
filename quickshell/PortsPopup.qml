@@ -11,6 +11,7 @@ PopupWindow {
   required property QtObject bar
   property var owner: null
   property bool open: false
+  property real uiScale: 1
   property var ownPorts: []
   property var appPorts: []
   property var systemPorts: []
@@ -41,7 +42,7 @@ PopupWindow {
   readonly property int margin: 10
   readonly property int cardPadding: 12
 
-  implicitWidth: 380
+  implicitWidth: Math.round(380 * uiScale)
   implicitHeight: Math.min(460, Math.max(120, content.implicitHeight + cardPadding * 2))
 
   visible: open || closing
@@ -240,7 +241,7 @@ PopupWindow {
           text: "Listening Ports"
           color: root.fg
           font.family: root.fontFamily
-          font.pixelSize: 13
+          font.pixelSize: Math.round(13 * uiScale)
           font.bold: true
           width: parent.width - refreshBtn.width
           anchors.verticalCenter: parent.verticalCenter
@@ -249,7 +250,7 @@ PopupWindow {
         Item {
           id: refreshBtn
           width: 22
-          height: 22
+          height: Math.round(22 * uiScale)
           anchors.verticalCenter: parent.verticalCenter
 
           Text {
@@ -257,7 +258,7 @@ PopupWindow {
             text: "\uDB81\uDC50" // refresh
             color: root.fg
             font.family: root.fontFamily
-            font.pixelSize: 13
+            font.pixelSize: Math.round(13 * uiScale)
             opacity: refreshArea.containsMouse ? 1 : 0.6
           }
 
@@ -276,7 +277,7 @@ PopupWindow {
         text: "Nothing you're running right now"
         color: root.safeMuted
         font.family: root.fontFamily
-        font.pixelSize: 12
+        font.pixelSize: Math.round(12 * uiScale)
       }
 
       Item {
@@ -380,7 +381,7 @@ PopupWindow {
         text: toggle.expanded ? "▾" : "▸"
         color: root.safeMuted
         font.family: root.fontFamily
-        font.pixelSize: 10
+        font.pixelSize: Math.round(10 * uiScale)
         anchors.verticalCenter: parent.verticalCenter
       }
 
@@ -388,7 +389,7 @@ PopupWindow {
         text: toggle.label + " (" + toggle.count + ")"
         color: root.safeMuted
         font.family: root.fontFamily
-        font.pixelSize: 11
+        font.pixelSize: Math.round(11 * uiScale)
         font.bold: true
         anchors.verticalCenter: parent.verticalCenter
       }
@@ -446,7 +447,7 @@ PopupWindow {
             text: ":" + modelData.port
             color: root.fg
             font.family: root.fontFamily
-            font.pixelSize: 13
+            font.pixelSize: Math.round(13 * uiScale)
             font.bold: true
           }
 
@@ -463,7 +464,7 @@ PopupWindow {
               text: modelData.proto.toUpperCase()
               color: modelData.proto === "tcp" ? root.accent : root.safeMuted
               font.family: root.fontFamily
-              font.pixelSize: 8
+              font.pixelSize: Math.round(8 * uiScale)
               font.bold: true
             }
           }
@@ -473,7 +474,7 @@ PopupWindow {
           text: rowDelegate.errored ? root.errorText : modelData.label
           color: rowDelegate.errored ? root.urgent : root.safeMuted
           font.family: root.fontFamily
-          font.pixelSize: 10
+          font.pixelSize: Math.round(10 * uiScale)
           elide: Text.ElideRight
           width: parent.width
         }
@@ -484,7 +485,7 @@ PopupWindow {
           color: root.safeMuted
           opacity: 0.7
           font.family: root.fontFamily
-          font.pixelSize: 9
+          font.pixelSize: Math.round(9 * uiScale)
           elide: Text.ElideMiddle
           width: parent.width
         }
@@ -497,7 +498,7 @@ PopupWindow {
       anchors.rightMargin: 6
       anchors.verticalCenter: parent.verticalCenter
       width: killLabel.implicitWidth + 16
-      height: 24
+      height: Math.round(24 * uiScale)
       radius: 6
       visible: modelData.pid > 0
       color: rowDelegate.armed
@@ -513,7 +514,7 @@ PopupWindow {
         text: rowDelegate.busy ? "…" : (rowDelegate.armed ? "Confirm" : "Kill")
         color: rowDelegate.armed ? root.bg : root.urgent
         font.family: root.fontFamily
-        font.pixelSize: 11
+        font.pixelSize: Math.round(11 * uiScale)
         font.bold: true
       }
 

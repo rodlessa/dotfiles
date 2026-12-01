@@ -23,6 +23,7 @@ RowLayout {
     property color colRed
     property color colMuted: "#7f849c"
     property string fontFamily
+    property real uiScale: 1
 
     // Popups this dock can toggle — wired up from shell.qml.
     property var dashboard: null
@@ -58,7 +59,7 @@ RowLayout {
     }
     Timer { id: tipTimer; interval: 350; onTriggered: dock.tipVisible = true }
 
-    spacing: 8
+    spacing: Math.round(8 * uiScale)
 
     // ---------------- Launcher ----------------
     Process { id: launcherProc }
@@ -88,7 +89,7 @@ RowLayout {
         glyph: "\uF135" // rocket
         tooltip: "Launcher"
         glyphColor: dock.colFg
-        glyphSize: 15
+        glyphSize: Math.round(15 * uiScale)
         hoverColor: dock.colFg
         fontFamily: dock.fontFamily
         onActivated: dock.launchLauncher()
@@ -106,7 +107,7 @@ RowLayout {
         glyph: "\uDB81\uDD6E" // view-dashboard (U+F056E)
         tooltip: "Dashboard"
         glyphColor: dock.thermalAlert ? dock.colRed : dock.colFg
-        glyphSize: 17
+        glyphSize: Math.round(17 * uiScale)
         hoverColor: dock.colFg
         fontFamily: dock.fontFamily
         onActivated: dock.dashboard && dock.dashboard.toggle()
@@ -124,7 +125,7 @@ RowLayout {
         glyph: "\uDB80\uDC9A" // bell (U+F009A)
         tooltip: "Notifications"
         glyphColor: dock.colFg
-        glyphSize: 14
+        glyphSize: Math.round(14 * uiScale)
         hoverColor: dock.colFg
         fontFamily: dock.fontFamily
         onActivated: dock.notifications && dock.notifications.toggle()
@@ -136,7 +137,7 @@ RowLayout {
             anchors.right: parent.right
             anchors.topMargin: -2
             anchors.rightMargin: -2
-            width: 15
+            width: Math.round(15 * uiScale)
             height: 15
             radius: 8
             color: dock.colRed
@@ -145,7 +146,7 @@ RowLayout {
                 text: dock.notifCount > 9 ? "9+" : String(dock.notifCount)
                 color: "white"
                 font.family: dock.fontFamily
-                font.pixelSize: 8
+                font.pixelSize: Math.round(8 * uiScale)
                 font.bold: true
             }
         }
@@ -172,7 +173,7 @@ RowLayout {
         glyph: "\uDB80\uDF49" // magnify (U+F0349)
         tooltip: "Window inspector"
         glyphColor: dock.colFg
-        glyphSize: 14
+        glyphSize: Math.round(14 * uiScale)
         hoverColor: dock.colFg
         fontFamily: dock.fontFamily
         onActivated: dock.inspector && dock.inspector.toggle()
@@ -190,7 +191,7 @@ RowLayout {
         glyph: "\uF03E" // image
         tooltip: "Wallpapers"
         glyphColor: dock.colFg
-        glyphSize: 14
+        glyphSize: Math.round(14 * uiScale)
         hoverColor: dock.colFg
         fontFamily: dock.fontFamily
         onActivated: dock.wallpapers && dock.wallpapers.toggle()
@@ -209,7 +210,7 @@ RowLayout {
         glyph: "\uF030" // camera
         tooltip: "Capture menu"
         glyphColor: dock.colFg
-        glyphSize: 14
+        glyphSize: Math.round(14 * uiScale)
         hoverColor: dock.colFg
         fontFamily: dock.fontFamily
         onActivated: captureMenu.open = !captureMenu.open
@@ -219,7 +220,7 @@ RowLayout {
     Rectangle {
         Layout.alignment: Qt.AlignVCenter
         Layout.preferredWidth: 1
-        Layout.preferredHeight: 18
+        Layout.preferredHeight: Math.round(18 * uiScale)
         color: dock.colMuted
         opacity: 0.35
     }
@@ -250,7 +251,7 @@ RowLayout {
 
         glyph: muted ? "\uF131" : "\uF130" // microphone-slash / microphone
         glyphColor: muted ? dock.colRed : dock.colFg
-        glyphSize: 13
+        glyphSize: Math.round(13 * uiScale)
         hoverColor: dock.colFg
         fontFamily: dock.fontFamily
         onActivated: {
@@ -283,7 +284,7 @@ RowLayout {
 
         glyph: "\uDB80\uDCAF" // bluetooth (U+F00AF)
         glyphColor: on ? dock.colBlue : dock.colMuted
-        glyphSize: 15
+        glyphSize: Math.round(15 * uiScale)
         hoverColor: dock.colFg
         fontFamily: dock.fontFamily
         onActivated: {
@@ -305,7 +306,7 @@ RowLayout {
         glyph: "\u23FB" // power symbol
         tooltip: "Power menu"
         glyphColor: dock.colRed
-        glyphSize: 17
+        glyphSize: Math.round(17 * uiScale)
         hoverColor: dock.colFg
         fontFamily: dock.fontFamily
         onActivated: powerMenu.open = !powerMenu.open
@@ -347,7 +348,7 @@ RowLayout {
         anchor.rect.x: dock.anchorWindow ? dock.anchorWindow.width - implicitWidth - 12 : 0
         anchor.rect.y: dock.anchorWindow ? dock.anchorWindow.height + 6 : 0
         anchor.adjustment: PopupAdjustment.SlideX
-        implicitWidth: 190
+        implicitWidth: Math.round(190 * uiScale)
         implicitHeight: menuCol.implicitHeight + 20
         color: "transparent"
 
@@ -483,7 +484,7 @@ RowLayout {
                         required property var modelData
                         id: powerRow
                         width: menuCol.width
-                        height: 32
+                        height: Math.round(32 * uiScale)
                         radius: 6
                         color: powerMenu.armedAction === modelData.key
                             ? Qt.rgba(dock.colRed.r, dock.colRed.g, dock.colRed.b, 0.2)
@@ -504,14 +505,14 @@ RowLayout {
                                 text: modelData.glyph
                                 color: powerMenu.armedAction === modelData.key ? dock.colRed : dock.colMuted
                                 font.family: dock.fontFamily
-                                font.pixelSize: 12
+                                font.pixelSize: Math.round(12 * uiScale)
                                 Behavior on color { ColorAnimation { duration: 140 } }
                             }
                             Text {
                                 text: powerMenu.labelFor(modelData.key, modelData.label)
                                 color: powerMenu.armedAction === modelData.key ? dock.colRed : dock.colFg
                                 font.family: dock.fontFamily
-                                font.pixelSize: 12
+                                font.pixelSize: Math.round(12 * uiScale)
                                 Behavior on color { ColorAnimation { duration: 140 } }
                             }
                         }
@@ -565,7 +566,7 @@ RowLayout {
         }
         anchor.rect.y: dock.anchorWindow ? dock.anchorWindow.height + 6 : 0
         anchor.adjustment: PopupAdjustment.SlideX
-        implicitWidth: 170
+        implicitWidth: Math.round(170 * uiScale)
         implicitHeight: capCol.implicitHeight + 20
         color: "transparent"
 
@@ -678,7 +679,7 @@ RowLayout {
                     delegate: Rectangle {
                         required property var modelData
                         width: capCol.width
-                        height: 30
+                        height: Math.round(30 * uiScale)
                         radius: 6
                         color: capMouse.containsMouse
                             ? Qt.rgba(dock.colFg.r, dock.colFg.g, dock.colFg.b, 0.08) : "transparent"
@@ -697,13 +698,13 @@ RowLayout {
                                 text: modelData.glyph
                                 color: dock.colMuted
                                 font.family: dock.fontFamily
-                                font.pixelSize: 12
+                                font.pixelSize: Math.round(12 * uiScale)
                             }
                             Text {
                                 text: modelData.label
                                 color: dock.colFg
                                 font.family: dock.fontFamily
-                                font.pixelSize: 11
+                                font.pixelSize: Math.round(11 * uiScale)
                             }
                         }
                         MouseArea {
@@ -772,7 +773,7 @@ RowLayout {
                 text: dock.tipText
                 color: dock.colFg
                 font.family: dock.fontFamily
-                font.pixelSize: 10
+                font.pixelSize: Math.round(10 * uiScale)
             }
         }
     }
@@ -783,7 +784,7 @@ RowLayout {
 
         property string glyph: ""
         property color glyphColor: "#cdd6f4"
-        property int glyphSize: 15
+        property int glyphSize: Math.round(15 * uiScale)
         property color hoverColor: "#cdd6f4"
         property string fontFamily: ""
         property int idx: -1
@@ -795,8 +796,8 @@ RowLayout {
         signal activated()
         signal hoverChanged(int idx, bool hovered)
 
-        implicitWidth: 26
-        implicitHeight: 26
+        implicitWidth: Math.round(26 * uiScale)
+        implicitHeight: Math.round(26 * uiScale)
 
         readonly property bool hovered: mouseArea.containsMouse
         readonly property bool neighbor: idx >= 0 && hoverIndex >= 0 && Math.abs(idx - hoverIndex) === 1
@@ -809,8 +810,8 @@ RowLayout {
         Rectangle {
             id: pill
             anchors.centerIn: parent
-            width: 24
-            height: 24
+            width: Math.round(24 * uiScale)
+            height: Math.round(24 * uiScale)
             radius: 8
             color: button.hoverColor
             opacity: button.hovered ? 0.16 : 0

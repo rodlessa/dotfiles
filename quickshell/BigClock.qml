@@ -17,6 +17,7 @@ PanelWindow {
     property color colFg
     property color colBlue
     property string fontFamily
+    property real uiScale: 1
     property var anchorWindow: null
 
     screen: Quickshell.screens.find(s => s.name === "DP-3") ?? Quickshell.screens[0]
@@ -26,11 +27,11 @@ PanelWindow {
         right: true
     }
     margins {
-        bottom: 24
-        right: 24
+        bottom: Math.round(24 * uiScale)
+        right: Math.round(24 * uiScale)
     }
-    implicitWidth: clockArea.implicitWidth + 24
-    implicitHeight: clockArea.implicitHeight + 24
+    implicitWidth: clockArea.implicitWidth + Math.round(24 * uiScale)
+    implicitHeight: clockArea.implicitHeight + Math.round(24 * uiScale)
     color: "transparent"
     exclusiveZone: 0
 
@@ -109,7 +110,7 @@ PanelWindow {
         RowLayout {
             id: timeCol
             anchors.fill: parent
-            spacing: 14
+            spacing: Math.round(14 * uiScale)
 
             RowLayout {
                 id: timeGroup
@@ -123,7 +124,7 @@ PanelWindow {
                     text: clockWin.hhmm
                     color: clockWin.colFg
                     font.family: clockWin.fontFamily
-                    font.pixelSize: 46
+                    font.pixelSize: Math.round(46 * uiScale)
                     font.bold: true
                     opacity: clockWin.tickOpacity
                     transform: Translate { y: clockWin.tickY }
@@ -133,7 +134,7 @@ PanelWindow {
                     color: clockWin.colFg
                     opacity: 0.7
                     font.family: clockWin.fontFamily
-                    font.pixelSize: 14
+                    font.pixelSize: Math.round(14 * uiScale)
                     // Deterministic bottom alignment inside the layout; the
                     // old anchors.bottom inside a Row was undefined behaviour.
                     Layout.alignment: Qt.AlignBottom
@@ -162,14 +163,14 @@ PanelWindow {
                     text: clockWin.monthName
                     color: clockWin.colBlue
                     font.family: clockWin.fontFamily
-                    font.pixelSize: 13
+                    font.pixelSize: Math.round(13 * uiScale)
                     font.bold: true
                 }
                 Text {
                     text: clockWin.dayNum
                     color: clockWin.colFg
                     font.family: clockWin.fontFamily
-                    font.pixelSize: 20
+                    font.pixelSize: Math.round(20 * uiScale)
                     font.bold: true
                 }
                 Text {
@@ -177,7 +178,7 @@ PanelWindow {
                     color: clockWin.colFg
                     opacity: 0.7
                     font.family: clockWin.fontFamily
-                    font.pixelSize: 11
+                    font.pixelSize: Math.round(11 * uiScale)
                 }
             }
         }
@@ -265,6 +266,7 @@ PanelWindow {
         onCleared: clockWin.handleCalendarGrabCleared()
     }
     readonly property int calDaysInMonth: new Date(viewYear, viewMonth + 1, 0).getDate()
+    readonly property int calPrevMonthDays: new Date(viewYear, viewMonth, 0).getDate()
     readonly property int calFirstWeekday: new Date(viewYear, viewMonth, 1).getDay()
     readonly property int calYearRangeStart: Math.floor(viewYear / 12) * 12
     readonly property int todayYear: (new Date()).getFullYear()
@@ -298,8 +300,8 @@ PanelWindow {
         anchor.edges: Edges.Top
         anchor.gravity: Edges.Top
         anchor.adjustment: PopupAdjustment.SlideX | PopupAdjustment.FlipY
-        implicitWidth: 260
-        implicitHeight: 260 + 12
+        implicitWidth: Math.round(260 * uiScale)
+        implicitHeight: Math.round(280 * uiScale) + 12
         color: "transparent"
 
         property real animIn: 0
@@ -368,36 +370,152 @@ PanelWindow {
 
                 RowLayout {
                     Layout.fillWidth: true
-                    Text {
-                        text: "‹"; color: clockWin.colFg; font.family: clockWin.fontFamily; font.pixelSize: 16
-                        MouseArea { anchors.fill: parent; onClicked: calNavigate(-1) }
+                    spacing: 4
+
+                    // ---- Previous ----
+                    Rectangle {
+                        id: prevBtn
+                        Layout.preferredWidth: 24
+                        Layout.preferredHeight: 24
+                        radius: 8
+                        color: prevHover.hovered
+                            ? Qt.rgba(clockWin.colFg.r, clockWin.colFg.g, clockWin.colFg.b, 0.08)
+                            : "transparent"
+                        Behavior on color { ColorAnimation { duration: 120 } }
+
+                        Text {
+                            anchors.centerIn: parent
+                            text: "‹"
+                            color: clockWin.colFg
+                            font.family: clockWin.fontFamily
+                            font.pixelSize: Math.round(16 * uiScale)
+                        }
+                        HoverHandler { id: prevHover }
+                        MouseArea {
+                            anchors.fill: parent
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: calNavigate(-1)
+                        }
                     }
+
                     Item { Layout.fillWidth: true }
-                    Text {
-                        text: calMonthNames[viewMonth]
-                        color: clockWin.colBlue
-                        font.family: clockWin.fontFamily
-                        font.bold: true
-                        font.pixelSize: 13
-                        MouseArea { anchors.fill: parent; onClicked: viewState = (viewState === "months" ? "days" : "months") }
+
+                    // ---- Centre: month + year, or the picker caption ----
+                    Row {
+                        spacing: 2
+                        visible: viewState === "days"
+
+                        Rectangle {
+                            implicitWidth: monthLabel.implicitWidth + 12
+                            implicitHeight: 24
+                            radius: 8
+                            color: monthHover.hovered
+                                ? Qt.rgba(clockWin.colFg.r, clockWin.colFg.g, clockWin.colFg.b, 0.08)
+                                : "transparent"
+                            Behavior on color { ColorAnimation { duration: 120 } }
+
+                            Text {
+                                id: monthLabel
+                                anchors.centerIn: parent
+                                text: calMonthNames[viewMonth]
+                                color: clockWin.colBlue
+                                font.family: clockWin.fontFamily
+                                font.bold: true
+                                font.pixelSize: Math.round(13 * uiScale)
+                            }
+                            HoverHandler { id: monthHover }
+                            MouseArea {
+                                anchors.fill: parent
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: viewState = (viewState === "months" ? "days" : "months")
+                            }
+                        }
+
+                        Rectangle {
+                            implicitWidth: yearLabel.implicitWidth + 12
+                            implicitHeight: 24
+                            radius: 8
+                            color: yearHover.hovered
+                                ? Qt.rgba(clockWin.colFg.r, clockWin.colFg.g, clockWin.colFg.b, 0.08)
+                                : "transparent"
+                            Behavior on color { ColorAnimation { duration: 120 } }
+
+                            Text {
+                                id: yearLabel
+                                anchors.centerIn: parent
+                                text: viewYear
+                                color: clockWin.colBlue
+                                font.family: clockWin.fontFamily
+                                font.bold: true
+                                font.pixelSize: Math.round(13 * uiScale)
+                            }
+                            HoverHandler { id: yearHover }
+                            MouseArea {
+                                anchors.fill: parent
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: viewState = (viewState === "years" ? "days" : "years")
+                            }
+                        }
                     }
-                    Text { text: " "; color: clockWin.colFg; font.family: clockWin.fontFamily }
-                    Text {
-                        text: viewYear
-                        color: clockWin.colBlue
-                        font.family: clockWin.fontFamily
-                        font.bold: true
-                        font.pixelSize: 13
-                        MouseArea { anchors.fill: parent; onClicked: viewState = (viewState === "years" ? "days" : "years") }
+
+                    Rectangle {
+                        visible: viewState !== "days"
+                        implicitWidth: modeLabel.implicitWidth + 16
+                        implicitHeight: 24
+                        radius: 8
+                        color: modeHover.hovered
+                            ? Qt.rgba(clockWin.colFg.r, clockWin.colFg.g, clockWin.colFg.b, 0.08)
+                            : "transparent"
+                        Behavior on color { ColorAnimation { duration: 120 } }
+
+                        Text {
+                            id: modeLabel
+                            anchors.centerIn: parent
+                            text: viewState === "months" ? "Select month" : "Select year"
+                            color: clockWin.colFg
+                            opacity: 0.75
+                            font.family: clockWin.fontFamily
+                            font.pixelSize: Math.round(11 * uiScale)
+                        }
+                        HoverHandler { id: modeHover }
+                        MouseArea {
+                            anchors.fill: parent
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: viewState = "days"
+                        }
                     }
+
                     Item { Layout.fillWidth: true }
-                    Text {
-                        text: "›"; color: clockWin.colFg; font.family: clockWin.fontFamily; font.pixelSize: 16
-                        MouseArea { anchors.fill: parent; onClicked: calNavigate(1) }
+
+                    // ---- Next ----
+                    Rectangle {
+                        id: nextBtn
+                        Layout.preferredWidth: 24
+                        Layout.preferredHeight: 24
+                        radius: 8
+                        color: nextHover.hovered
+                            ? Qt.rgba(clockWin.colFg.r, clockWin.colFg.g, clockWin.colFg.b, 0.08)
+                            : "transparent"
+                        Behavior on color { ColorAnimation { duration: 120 } }
+
+                        Text {
+                            anchors.centerIn: parent
+                            text: "›"
+                            color: clockWin.colFg
+                            font.family: clockWin.fontFamily
+                            font.pixelSize: Math.round(16 * uiScale)
+                        }
+                        HoverHandler { id: nextHover }
+                        MouseArea {
+                            anchors.fill: parent
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: calNavigate(1)
+                        }
                     }
                 }
 
                 GridLayout {
+                    id: dayGrid
                     visible: viewState === "days"
                     columns: 7
                     rowSpacing: 4
@@ -408,12 +526,14 @@ PanelWindow {
                         model: ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"]
                         delegate: Text {
                             required property var modelData
+                            required property int index
+                            readonly property bool weekend: index === 0 || index === 6
                             text: modelData
                             color: clockWin.colFg
-                            opacity: 0.6
+                            opacity: weekend ? 0.4 : 0.6
                             horizontalAlignment: Text.AlignHCenter
                             Layout.preferredWidth: 28
-                            font.pixelSize: 11
+                            font.pixelSize: Math.round(11 * uiScale)
                         }
                     }
                     Repeater {
@@ -422,21 +542,36 @@ PanelWindow {
                             required property int index
                             readonly property int dayNum: index - calFirstWeekday + 1
                             readonly property bool valid: dayNum >= 1 && dayNum <= calDaysInMonth
+                            readonly property int weekCol: index % 7
+                            readonly property bool weekend: weekCol === 0 || weekCol === 6
                             readonly property bool isToday: valid
                                 && viewYear === todayYear
                                 && viewMonth === todayMonth
                                 && dayNum === todayDay
+                            // Adjacent-month filler instead of an empty cell.
+                            readonly property int fillerDay: dayNum <= 0
+                                ? calPrevMonthDays + dayNum
+                                : dayNum - calDaysInMonth
                             Layout.preferredWidth: 28
                             Layout.preferredHeight: 24
-                            radius: 4
-                            color: isToday ? clockWin.colBlue : "transparent"
+                            radius: 6
+                            color: isToday
+                                ? clockWin.colBlue
+                                : (valid && dayHover.hovered)
+                                    ? Qt.rgba(clockWin.colFg.r, clockWin.colFg.g, clockWin.colFg.b, 0.10)
+                                    : "transparent"
+                            Behavior on color { ColorAnimation { duration: 110 } }
+
                             Text {
                                 anchors.centerIn: parent
-                                text: valid ? dayNum : ""
+                                text: valid ? dayNum : fillerDay
                                 color: isToday ? clockWin.colBg : clockWin.colFg
+                                opacity: isToday ? 1 : valid ? (weekend ? 0.55 : 1) : 0.3
                                 font.family: clockWin.fontFamily
-                                font.pixelSize: 12
+                                font.pixelSize: Math.round(12 * uiScale)
                             }
+                            // Hover feedback only for real days; the filler is inert.
+                            HoverHandler { id: dayHover; enabled: valid }
                         }
                     }
                 }
@@ -462,7 +597,7 @@ PanelWindow {
                                 text: parent.modelData
                                 color: parent.index === viewMonth ? clockWin.colBg : clockWin.colFg
                                 font.family: clockWin.fontFamily
-                                font.pixelSize: 12
+                                font.pixelSize: Math.round(12 * uiScale)
                             }
                             MouseArea {
                                 anchors.fill: parent
@@ -493,12 +628,48 @@ PanelWindow {
                                 text: parent.yr
                                 color: parent.yr === viewYear ? clockWin.colBg : clockWin.colFg
                                 font.family: clockWin.fontFamily
-                                font.pixelSize: 12
+                                font.pixelSize: Math.round(12 * uiScale)
                             }
                             MouseArea {
                                 anchors.fill: parent
                                 onClicked: { viewYear = parent.yr; viewState = "days" }
                             }
+                        }
+                    }
+                }
+
+                // ---- Back to today (only when browsing another month) ----
+                Rectangle {
+                    id: todayBtn
+                    readonly property bool offMonth: viewYear !== todayYear || viewMonth !== todayMonth
+                    Layout.alignment: Qt.AlignHCenter
+                    Layout.preferredHeight: 16
+                    implicitWidth: todayLabel.implicitWidth + 18
+                    radius: 8
+                    opacity: offMonth ? 1 : 0
+                    visible: opacity > 0.01
+                    color: todayHover.hovered
+                        ? Qt.rgba(clockWin.colBlue.r, clockWin.colBlue.g, clockWin.colBlue.b, 0.22)
+                        : Qt.rgba(1, 1, 1, 0.05)
+                    Behavior on opacity { NumberAnimation { duration: 140 } }
+                    Behavior on color { ColorAnimation { duration: 120 } }
+
+                    Text {
+                        id: todayLabel
+                        anchors.centerIn: parent
+                        text: "Today"
+                        color: clockWin.colBlue
+                        font.family: clockWin.fontFamily
+                        font.pixelSize: Math.round(9 * uiScale)
+                    }
+                    HoverHandler { id: todayHover }
+                    MouseArea {
+                        anchors.fill: parent
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: {
+                            viewYear = todayYear
+                            viewMonth = todayMonth
+                            viewState = "days"
                         }
                     }
                 }

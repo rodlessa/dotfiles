@@ -24,6 +24,7 @@ Item {
     property color colGreen
     property color colMuted: "#7f849c"
     property string fontFamily
+    property real uiScale: 1
 
     property var anchorWindow: null
     property bool panelOpen: false
@@ -386,7 +387,7 @@ Item {
         anchor.rect.x: root.anchorWindow ? root.anchorWindow.width - implicitWidth - 12 : 0
         anchor.rect.y: root.anchorWindow ? root.anchorWindow.height + 6 : 0
         anchor.adjustment: PopupAdjustment.SlideX
-        implicitWidth: 320
+        implicitWidth: Math.round(320 * uiScale)
         implicitHeight: Math.min(620, content.implicitHeight + 28)
         color: "transparent"
         visible: root.panelOpen || root.panelClosing
@@ -432,7 +433,7 @@ Item {
                     opacity: 0.85
                     font.family: root.fontFamily
                     font.bold: true
-                    font.pixelSize: 9
+                    font.pixelSize: Math.round(9 * uiScale)
                 }
 
                 GridLayout {
@@ -443,7 +444,7 @@ Item {
 
                     ToggleTile {
                         Layout.fillWidth: true
-                        Layout.preferredHeight: 30
+                        Layout.preferredHeight: Math.round(30 * uiScale)
                         label: "WiFi " + (root.wifiOn ? "on" : "off")
                         glyph: "\uDB82\uDD28"
                         checked: root.wifiOn
@@ -453,7 +454,7 @@ Item {
 
                     ToggleTile {
                         Layout.fillWidth: true
-                        Layout.preferredHeight: 30
+                        Layout.preferredHeight: Math.round(30 * uiScale)
                         label: "DND " + (root.dnd ? "on" : "off")
                         glyph: "\uDB80\uDC9B"
                         checked: root.dnd
@@ -463,7 +464,7 @@ Item {
 
                     ToggleTile {
                         Layout.fillWidth: true
-                        Layout.preferredHeight: 30
+                        Layout.preferredHeight: Math.round(30 * uiScale)
                         label: "Night " + (root.nightLightOn ? "on" : "off")
                         glyph: "\uDB81\uDD94"
                         checked: root.nightLightOn
@@ -473,7 +474,7 @@ Item {
 
                     ToggleTile {
                         Layout.fillWidth: true
-                        Layout.preferredHeight: 30
+                        Layout.preferredHeight: Math.round(30 * uiScale)
                         label: "Caffeine " + (root.caffeineOn ? "on" : "off")
                         glyph: "\uDB80\uDD76"
                         checked: root.caffeineOn
@@ -490,7 +491,7 @@ Item {
                         text: "GPU"
                         color: root.colMuted
                         font.family: root.fontFamily
-                        font.pixelSize: 9
+                        font.pixelSize: Math.round(9 * uiScale)
                     }
                     Repeater {
                         model: root.lactPresets
@@ -498,7 +499,7 @@ Item {
                             required property var modelData
                             readonly property bool active: root.lactReady && root.lactCap === modelData.watts
                             Layout.fillWidth: true
-                            Layout.preferredHeight: 24
+                            Layout.preferredHeight: Math.round(24 * uiScale)
                             label: modelData.name
                             checked: active
                             accent: root.colBlue
@@ -518,7 +519,7 @@ Item {
                         color: root.colFg
                         font.family: root.fontFamily
                         font.bold: true
-                        font.pixelSize: 13
+                        font.pixelSize: Math.round(13 * uiScale)
                     }
                     Rectangle {
                         visible: server.trackedNotifications.values.length > 0
@@ -533,7 +534,7 @@ Item {
                             color: root.colBlue
                             font.family: root.fontFamily
                             font.bold: true
-                            font.pixelSize: 9
+                            font.pixelSize: Math.round(9 * uiScale)
                         }
                     }
                     Item { Layout.fillWidth: true }
@@ -542,7 +543,7 @@ Item {
                         color: root.colMuted
                         opacity: server.trackedNotifications.values.length === 0 ? 0.35 : 1
                         font.family: root.fontFamily
-                        font.pixelSize: 10
+                        font.pixelSize: Math.round(10 * uiScale)
                         Behavior on opacity { NumberAnimation { duration: 140 } }
                         MouseArea {
                             anchors.fill: parent
@@ -559,7 +560,7 @@ Item {
                     text: "No notifications"
                     color: root.colMuted
                     font.family: root.fontFamily
-                    font.pixelSize: 11
+                    font.pixelSize: Math.round(11 * uiScale)
                 }
 
                 ListView {
@@ -609,7 +610,7 @@ Item {
                                     color: root.colBlue
                                     font.family: root.fontFamily
                                     font.bold: true
-                                    font.pixelSize: 10
+                                    font.pixelSize: Math.round(10 * uiScale)
                                     Layout.fillWidth: true
                                     elide: Text.ElideRight
                                 }
@@ -619,13 +620,13 @@ Item {
                                     color: root.colMuted
                                     opacity: 0.7
                                     font.family: root.fontFamily
-                                    font.pixelSize: 9
+                                    font.pixelSize: Math.round(9 * uiScale)
                                 }
                                 Text {
                                     text: "✕"
                                     color: root.colMuted
                                     font.family: root.fontFamily
-                                    font.pixelSize: 11
+                                    font.pixelSize: Math.round(11 * uiScale)
                                     MouseArea {
                                         anchors.fill: parent
                                         anchors.margins: -4
@@ -638,7 +639,7 @@ Item {
                                 text: parent.parent.modelData.summary || ""
                                 color: root.colFg
                                 font.family: root.fontFamily
-                                font.pixelSize: 11
+                                font.pixelSize: Math.round(11 * uiScale)
                                 wrapMode: Text.WordWrap
                                 Layout.fillWidth: true
                             }
@@ -647,7 +648,7 @@ Item {
                                 text: parent.parent.modelData.body || ""
                                 color: root.colMuted
                                 font.family: root.fontFamily
-                                font.pixelSize: 10
+                                font.pixelSize: Math.round(10 * uiScale)
                                 wrapMode: Text.WordWrap
                                 Layout.fillWidth: true
                             }
@@ -691,7 +692,7 @@ Item {
         screen: Quickshell.screens.find(s => s.name === "DP-3") ?? Quickshell.screens[0]
         anchors { top: true; right: true }
         margins { top: 70; right: 24 }
-        implicitWidth: 300
+        implicitWidth: Math.round(300 * uiScale)
         implicitHeight: toastCol.implicitHeight
         color: "transparent"
         exclusiveZone: 0
@@ -792,13 +793,13 @@ Item {
                             color: root.colBlue
                             font.family: root.fontFamily
                             font.bold: true
-                            font.pixelSize: 10
+                            font.pixelSize: Math.round(10 * uiScale)
                         }
                         Text {
                             text: summary
                             color: root.colFg
                             font.family: root.fontFamily
-                            font.pixelSize: 11
+                            font.pixelSize: Math.round(11 * uiScale)
                             wrapMode: Text.WordWrap
                             Layout.fillWidth: true
                         }

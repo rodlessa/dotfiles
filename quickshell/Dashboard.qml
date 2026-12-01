@@ -25,6 +25,7 @@ PopupWindow {
     property color colWarn
     property color colMuted: "#7f849c"
     property string fontFamily
+    property real uiScale: 1
 
     property real cpuUsage: 0
     property real memUsage: 0
@@ -358,7 +359,7 @@ PopupWindow {
     anchor.rect.x: anchorWindow ? anchorWindow.width - implicitWidth - 12 : 0
     anchor.rect.y: anchorWindow ? anchorWindow.height + 6 : 0
     anchor.adjustment: PopupAdjustment.SlideX
-    implicitWidth: 340
+    implicitWidth: Math.round(340 * uiScale)
     implicitHeight: col.implicitHeight + 28
     color: "transparent"
 
@@ -555,7 +556,7 @@ PopupWindow {
                                 text: parent.modelData
                                 color: dash.tabIndex === parent.index ? dash.colBlue : dash.colFg
                                 font.family: dash.fontFamily
-                                font.pixelSize: 11
+                                font.pixelSize: Math.round(11 * uiScale)
                                 font.bold: dash.tabIndex === parent.index
                                 Behavior on color { ColorAnimation { duration: 140 } }
                             }
@@ -571,7 +572,7 @@ PopupWindow {
                         text: "\uF013" // gear
                         color: dash.gaugeConfigOpen ? dash.colBlue : dash.colMuted
                         font.family: dash.fontFamily
-                        font.pixelSize: 12
+                        font.pixelSize: Math.round(12 * uiScale)
                         Layout.preferredWidth: 16
                         horizontalAlignment: Text.AlignHCenter
                         rotation: dash.gaugeConfigOpen ? 90 : 0
@@ -626,7 +627,7 @@ PopupWindow {
                         text: "up " + (dash.uptimeText || "…")
                         color: dash.colFg
                         font.family: dash.fontFamily
-                        font.pixelSize: 12
+                        font.pixelSize: Math.round(12 * uiScale)
                     }
 
                     Rectangle {
@@ -640,7 +641,7 @@ PopupWindow {
                             text: dash.sysHostname
                             color: dash.colMuted
                             font.family: dash.fontFamily
-                            font.pixelSize: 9
+                            font.pixelSize: Math.round(9 * uiScale)
                         }
                     }
                 }
@@ -664,7 +665,7 @@ PopupWindow {
                             text: "Services"
                             color: dash.colMuted
                             font.family: dash.fontFamily
-                            font.pixelSize: 9
+                            font.pixelSize: Math.round(9 * uiScale)
                             font.bold: true
                         }
 
@@ -701,7 +702,7 @@ PopupWindow {
                                     text: modelData.label
                                     color: dash.colFg
                                     font.family: dash.fontFamily
-                                    font.pixelSize: 10
+                                    font.pixelSize: Math.round(10 * uiScale)
                                     Layout.fillWidth: true
                                     elide: Text.ElideRight
                                 }
@@ -709,7 +710,7 @@ PopupWindow {
                                     text: dash.svcLabel(modelData.state)
                                     color: dash.colMuted
                                     font.family: dash.fontFamily
-                                    font.pixelSize: 9
+                                    font.pixelSize: Math.round(9 * uiScale)
                                 }
                                 Text {
                                     id: refreshIcon
@@ -717,7 +718,7 @@ PopupWindow {
                                     color: refreshArea.containsMouse ? dash.colBlue : dash.colMuted
                                     opacity: refreshArea.containsMouse ? 1 : 0.6
                                     font.family: dash.fontFamily
-                                    font.pixelSize: 11
+                                    font.pixelSize: Math.round(11 * uiScale)
                                     property real spinAngle: 0
                                     Behavior on color { ColorAnimation { duration: 140 } }
                                     Behavior on opacity { NumberAnimation { duration: 140 } }
@@ -765,7 +766,7 @@ PopupWindow {
                                     : "ollama · no model loaded"
                                 color: dash.colMuted
                                 font.family: dash.fontFamily
-                                font.pixelSize: 9
+                                font.pixelSize: Math.round(9 * uiScale)
                                 Layout.fillWidth: true
                                 elide: Text.ElideRight
                             }
@@ -792,7 +793,7 @@ PopupWindow {
                             text: "Usage"
                             color: dash.colMuted
                             font.family: dash.fontFamily
-                            font.pixelSize: 9
+                            font.pixelSize: Math.round(9 * uiScale)
                             font.bold: true
                         }
 
@@ -801,7 +802,7 @@ PopupWindow {
                             color: dash.colFg
                             opacity: 0.75
                             font.family: dash.fontFamily
-                            font.pixelSize: 9
+                            font.pixelSize: Math.round(9 * uiScale)
                             Layout.fillWidth: true
                         }
 
@@ -835,7 +836,7 @@ PopupWindow {
                                     text: "Session"
                                     color: dash.colMuted
                                     font.family: dash.fontFamily
-                                    font.pixelSize: 9
+                                    font.pixelSize: Math.round(9 * uiScale)
                                     horizontalAlignment: Text.AlignHCenter
                                 }
                             }
@@ -866,7 +867,7 @@ PopupWindow {
                                     text: "Week"
                                     color: dash.colMuted
                                     font.family: dash.fontFamily
-                                    font.pixelSize: 9
+                                    font.pixelSize: Math.round(9 * uiScale)
                                     horizontalAlignment: Text.AlignHCenter
                                 }
                             }
@@ -878,7 +879,7 @@ PopupWindow {
                             color: dash.colFg
                             opacity: 0.75
                             font.family: dash.fontFamily
-                            font.pixelSize: 9
+                            font.pixelSize: Math.round(9 * uiScale)
                             Layout.fillWidth: true
                         }
                         Text {
@@ -887,7 +888,7 @@ PopupWindow {
                                 : dash.ocStatus === "notlinked" ? "not linked" : "unavailable")
                             color: dash.colMuted
                             font.family: dash.fontFamily
-                            font.pixelSize: 9
+                            font.pixelSize: Math.round(9 * uiScale)
                             Layout.fillWidth: true
                         }
 
@@ -922,7 +923,7 @@ PopupWindow {
                                     text: "Rolling"
                                     color: dash.colMuted
                                     font.family: dash.fontFamily
-                                    font.pixelSize: 9
+                                    font.pixelSize: Math.round(9 * uiScale)
                                     horizontalAlignment: Text.AlignHCenter
                                 }
                             }
@@ -953,7 +954,7 @@ PopupWindow {
                                     text: "Weekly"
                                     color: dash.colMuted
                                     font.family: dash.fontFamily
-                                    font.pixelSize: 9
+                                    font.pixelSize: Math.round(9 * uiScale)
                                     horizontalAlignment: Text.AlignHCenter
                                 }
                             }
@@ -984,7 +985,7 @@ PopupWindow {
                                     text: "Monthly"
                                     color: dash.colMuted
                                     font.family: dash.fontFamily
-                                    font.pixelSize: 9
+                                    font.pixelSize: Math.round(9 * uiScale)
                                     horizontalAlignment: Text.AlignHCenter
                                 }
                             }
@@ -1024,7 +1025,7 @@ PopupWindow {
                             text: "♫"
                             color: dash.colBlue
                             font.family: dash.fontFamily
-                            font.pixelSize: 13
+                            font.pixelSize: Math.round(13 * uiScale)
                             Layout.alignment: Qt.AlignVCenter
                         }
 
@@ -1036,7 +1037,7 @@ PopupWindow {
                                 text: dash.player ? (dash.player.trackTitle || "Unknown title") : ""
                                 color: dash.colFg
                                 font.family: dash.fontFamily
-                                font.pixelSize: 11
+                                font.pixelSize: Math.round(11 * uiScale)
                                 elide: Text.ElideRight
                             }
                             Text {
@@ -1044,7 +1045,7 @@ PopupWindow {
                                 text: dash.player ? (dash.player.trackArtist || "") : ""
                                 color: dash.colMuted
                                 font.family: dash.fontFamily
-                                font.pixelSize: 9
+                                font.pixelSize: Math.round(9 * uiScale)
                                 elide: Text.ElideRight
                             }
                         }
@@ -1053,7 +1054,7 @@ PopupWindow {
                             text: dash.player && dash.player.isPlaying ? "\uF04C" : "\uF04B"
                             color: playHover.containsMouse ? dash.colBlue : dash.colFg
                             font.family: dash.fontFamily
-                            font.pixelSize: 14
+                            font.pixelSize: Math.round(14 * uiScale)
                             Behavior on color { ColorAnimation { duration: 120 } }
                             MouseArea {
                                 id: playHover
@@ -1073,7 +1074,7 @@ PopupWindow {
                     text: "Nothing playing"
                     color: dash.colMuted
                     font.family: dash.fontFamily
-                    font.pixelSize: 11
+                    font.pixelSize: Math.round(11 * uiScale)
                 }
             }
 
@@ -1141,7 +1142,7 @@ PopupWindow {
                                 text: "♫"
                                 color: dash.colMuted
                                 font.family: dash.fontFamily
-                                font.pixelSize: 22
+                                font.pixelSize: Math.round(22 * uiScale)
                             }
                         }
 
@@ -1153,7 +1154,7 @@ PopupWindow {
                                 color: dash.colFg
                                 font.family: dash.fontFamily
                                 font.bold: true
-                                font.pixelSize: 12
+                                font.pixelSize: Math.round(12 * uiScale)
                                 elide: Text.ElideRight
                                 Layout.fillWidth: true
                             }
@@ -1161,7 +1162,7 @@ PopupWindow {
                                 text: dash.player ? (dash.player.trackArtist || "") : ""
                                 color: dash.colMuted
                                 font.family: dash.fontFamily
-                                font.pixelSize: 11
+                                font.pixelSize: Math.round(11 * uiScale)
                                 elide: Text.ElideRight
                                 Layout.fillWidth: true
                             }
@@ -1233,14 +1234,14 @@ PopupWindow {
                         text: dash.fmtTime(dash.displayPosition)
                         color: dash.colMuted
                         font.family: dash.fontFamily
-                        font.pixelSize: 10
+                        font.pixelSize: Math.round(10 * uiScale)
                     }
                     Item { Layout.fillWidth: true }
                     Text {
                         text: dash.player ? dash.fmtTime(dash.player.length) : "0:00"
                         color: dash.colMuted
                         font.family: dash.fontFamily
-                        font.pixelSize: 10
+                        font.pixelSize: Math.round(10 * uiScale)
                     }
                 }
 
@@ -1282,7 +1283,7 @@ PopupWindow {
                     text: "No media player is active."
                     color: dash.colMuted
                     font.family: dash.fontFamily
-                    font.pixelSize: 11
+                    font.pixelSize: Math.round(11 * uiScale)
                     horizontalAlignment: Text.AlignHCenter
                     Layout.fillWidth: true
                     Layout.topMargin: 18
@@ -1327,7 +1328,7 @@ PopupWindow {
                             text: "Gauges"
                             color: dash.colMuted
                             font.family: dash.fontFamily
-                            font.pixelSize: 9
+                            font.pixelSize: Math.round(9 * uiScale)
                         }
                         GridLayout {
                             Layout.fillWidth: true
@@ -1367,7 +1368,7 @@ PopupWindow {
                                             text: modelData.label
                                             color: modelData.on ? dash.colBlue : dash.colMuted
                                             font.family: dash.fontFamily
-                                            font.pixelSize: 9
+                                            font.pixelSize: Math.round(9 * uiScale)
                                             Layout.fillWidth: true
                                             elide: Text.ElideRight
                                         }
@@ -1408,7 +1409,7 @@ PopupWindow {
                                 text: "CPU"
                                 color: dash.colMuted
                                 font.family: dash.fontFamily
-                                font.pixelSize: 9
+                                font.pixelSize: Math.round(9 * uiScale)
                                 font.bold: true
                             }
                             RowLayout {
@@ -1470,7 +1471,7 @@ PopupWindow {
                                 text: "GPU"
                                 color: dash.colMuted
                                 font.family: dash.fontFamily
-                                font.pixelSize: 9
+                                font.pixelSize: Math.round(9 * uiScale)
                                 font.bold: true
                             }
                             RowLayout {
@@ -1516,14 +1517,14 @@ PopupWindow {
                                     text: "VRAM"
                                     color: dash.colMuted
                                     font.family: dash.fontFamily
-                                    font.pixelSize: 9
+                                    font.pixelSize: Math.round(9 * uiScale)
                                 }
                                 Item { Layout.fillWidth: true }
                                 Text {
                                     text: dash.gpuVramUsedGiB.toFixed(1) + " / " + dash.gpuVramTotalGiB.toFixed(1) + " GiB"
                                     color: dash.colFg
                                     font.family: dash.fontFamily
-                                    font.pixelSize: 9
+                                    font.pixelSize: Math.round(9 * uiScale)
                                 }
                             }
                             RowLayout {
@@ -1533,14 +1534,14 @@ PopupWindow {
                                     text: "PWR"
                                     color: dash.colMuted
                                     font.family: dash.fontFamily
-                                    font.pixelSize: 9
+                                    font.pixelSize: Math.round(9 * uiScale)
                                 }
                                 Item { Layout.fillWidth: true }
                                 Text {
                                     text: Math.round(dash.gpuPowerW) + " W"
                                     color: dash.colFg
                                     font.family: dash.fontFamily
-                                    font.pixelSize: 9
+                                    font.pixelSize: Math.round(9 * uiScale)
                                 }
                             }
                         }
@@ -1556,7 +1557,7 @@ PopupWindow {
                         text: "Memory"
                         color: dash.colFg
                         font.family: dash.fontFamily
-                        font.pixelSize: 11
+                        font.pixelSize: Math.round(11 * uiScale)
                     }
                     Item { Layout.fillWidth: true }
                     Text {
@@ -1564,7 +1565,7 @@ PopupWindow {
                             + Math.round(dash.memUsage) + "%)"
                         color: dash.colMuted
                         font.family: dash.fontFamily
-                        font.pixelSize: 10
+                        font.pixelSize: Math.round(10 * uiScale)
                     }
                 }
                 Rectangle {
@@ -1593,14 +1594,14 @@ PopupWindow {
                         text: "Disk /"
                         color: dash.colMuted
                         font.family: dash.fontFamily
-                        font.pixelSize: 9
+                        font.pixelSize: Math.round(9 * uiScale)
                     }
                     Item { Layout.fillWidth: true }
                     Text {
                         text: dash.diskRootFreeGiB.toFixed(0) + " GiB free"
                         color: dash.colFg
                         font.family: dash.fontFamily
-                        font.pixelSize: 9
+                        font.pixelSize: Math.round(9 * uiScale)
                     }
                 }
                 RowLayout {
@@ -1610,14 +1611,14 @@ PopupWindow {
                         text: "Disk /mnt/gamedrive"
                         color: dash.colMuted
                         font.family: dash.fontFamily
-                        font.pixelSize: 9
+                        font.pixelSize: Math.round(9 * uiScale)
                     }
                     Item { Layout.fillWidth: true }
                     Text {
                         text: dash.diskGamesFreeGiB.toFixed(0) + " GiB free"
                         color: dash.colFg
                         font.family: dash.fontFamily
-                        font.pixelSize: 9
+                        font.pixelSize: Math.round(9 * uiScale)
                     }
                 }
 
@@ -1627,7 +1628,7 @@ PopupWindow {
                     text: dash.sysHostname + " · " + dash.sysDistro + " · " + dash.sysKernel
                     color: dash.colMuted
                     font.family: dash.fontFamily
-                    font.pixelSize: 9
+                    font.pixelSize: Math.round(9 * uiScale)
                     horizontalAlignment: Text.AlignHCenter
                     elide: Text.ElideRight
                 }
@@ -1665,8 +1666,8 @@ PopupWindow {
         readonly property color valueColor: alarm ? alarmColor : (warn ? warnColor : accent)
         readonly property color numberColor: alarm ? alarmColor : (warn ? warnColor : textColor)
 
-        implicitWidth: compact ? 54 : 64
-        implicitHeight: compact ? 54 : 64
+        implicitWidth: Math.round((compact ? 54 : 64) * uiScale)
+        implicitHeight: Math.round((compact ? 54 : 64) * uiScale)
 
         Behavior on animValue { NumberAnimation { duration: 260; easing.type: Easing.OutCubic } }
 

@@ -24,6 +24,7 @@ PopupWindow {
     property color colGreen
     property color colMuted: "#7f849c"
     property string fontFamily
+    property real uiScale: 1
 
     property var anchorWindow: null
     property bool open: false
@@ -131,7 +132,7 @@ PopupWindow {
     anchor.rect.x: anchorWindow ? anchorWindow.width - implicitWidth - 12 : 0
     anchor.rect.y: anchorWindow ? anchorWindow.height + 6 : 0
     anchor.adjustment: PopupAdjustment.SlideX
-    implicitWidth: 300
+    implicitWidth: Math.round(300 * uiScale)
     implicitHeight: col.implicitHeight + 28
     color: "transparent"
 
@@ -222,7 +223,7 @@ PopupWindow {
                 color: inspector.colFg
                 font.family: inspector.fontFamily
                 font.bold: true
-                font.pixelSize: 13
+                font.pixelSize: Math.round(13 * uiScale)
                 elide: Text.ElideRight
                 Layout.fillWidth: true
             }
@@ -256,8 +257,8 @@ PopupWindow {
                             text: modelData[0]
                             color: inspector.colMuted
                             font.family: inspector.fontFamily
-                            font.pixelSize: 11
-                            Layout.preferredWidth: 76
+                            font.pixelSize: Math.round(11 * uiScale)
+                            Layout.preferredWidth: Math.round(76 * uiScale)
                         }
 
                         Text {
@@ -267,7 +268,7 @@ PopupWindow {
                             text: inspector.copiedKey === modelData[0] ? "Copied" : modelData[1]
                             color: inspector.copiedKey === modelData[0] ? inspector.colGreen : inspector.colFg
                             font.family: inspector.fontFamily
-                            font.pixelSize: 11
+                            font.pixelSize: Math.round(11 * uiScale)
                             elide: Text.ElideRight
                             Behavior on color { ColorAnimation { duration: 140 } }
 
@@ -296,7 +297,7 @@ PopupWindow {
                                 text: modelData[1]
                                 color: modelData[1] === "yes" ? inspector.colBlue : inspector.colMuted
                                 font.family: inspector.fontFamily
-                                font.pixelSize: 9
+                                font.pixelSize: Math.round(9 * uiScale)
                             }
                         }
 
@@ -312,7 +313,7 @@ PopupWindow {
                 Rectangle {
                     id: floatBtn
                     Layout.fillWidth: true
-                    Layout.preferredHeight: 28
+                    Layout.preferredHeight: Math.round(28 * uiScale)
                     radius: 6
                     color: Qt.rgba(inspector.colBlue.r, inspector.colBlue.g, inspector.colBlue.b, 0.15)
                     clip: true
@@ -340,7 +341,7 @@ PopupWindow {
                         text: inspector.info.floating ? "Tile" : "Float"
                         color: inspector.colBlue
                         font.family: inspector.fontFamily
-                        font.pixelSize: 11
+                        font.pixelSize: Math.round(11 * uiScale)
                     }
                     MouseArea {
                         id: floatArea
@@ -359,7 +360,7 @@ PopupWindow {
                 Rectangle {
                     id: killBtn
                     Layout.fillWidth: true
-                    Layout.preferredHeight: 28
+                    Layout.preferredHeight: Math.round(28 * uiScale)
                     radius: 6
                     color: inspector.armedAction === "kill"
                         ? Qt.rgba(inspector.colRed.r, inspector.colRed.g, inspector.colRed.b, 0.3)
@@ -405,7 +406,7 @@ PopupWindow {
                         text: inspector.armedAction === "kill" ? "Confirm?" : "Kill"
                         color: inspector.colRed
                         font.family: inspector.fontFamily
-                        font.pixelSize: 11
+                        font.pixelSize: Math.round(11 * uiScale)
                     }
                     MouseArea {
                         id: killArea
@@ -434,7 +435,7 @@ PopupWindow {
                     text: "Move to:"
                     color: inspector.colMuted
                     font.family: inspector.fontFamily
-                    font.pixelSize: 10
+                    font.pixelSize: Math.round(10 * uiScale)
                 }
                 Repeater {
                     model: 9
@@ -443,8 +444,8 @@ PopupWindow {
                         required property int index
                         readonly property bool current: inspector.tl && inspector.tl.workspace
                             && inspector.tl.workspace.id === (index + 1)
-                        Layout.preferredWidth: 20
-                        Layout.preferredHeight: 20
+                        Layout.preferredWidth: Math.round(20 * uiScale)
+                        Layout.preferredHeight: Math.round(20 * uiScale)
                         radius: 4
                         color: chip.current
                             ? Qt.rgba(inspector.colBlue.r, inspector.colBlue.g, inspector.colBlue.b, 0.22)
@@ -460,7 +461,7 @@ PopupWindow {
                             text: index + 1
                             color: chip.current ? inspector.colBlue : inspector.colFg
                             font.family: inspector.fontFamily
-                            font.pixelSize: 10
+                            font.pixelSize: Math.round(10 * uiScale)
                             Behavior on color { ColorAnimation { duration: 140 } }
                         }
                         MouseArea {

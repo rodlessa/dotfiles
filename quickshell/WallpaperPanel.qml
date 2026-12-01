@@ -21,6 +21,7 @@ PopupWindow {
     property color colRed
     property color colMuted: "#7f849c"
     property string fontFamily
+    property real uiScale: 1
 
     property var anchorWindow: null
     property bool open: false
@@ -137,7 +138,7 @@ PopupWindow {
     anchor.rect.x: anchorWindow ? anchorWindow.width - implicitWidth - 12 : 0
     anchor.rect.y: anchorWindow ? anchorWindow.height + 6 : 0
     anchor.adjustment: PopupAdjustment.SlideX
-    implicitWidth: 520
+    implicitWidth: Math.round(520 * uiScale)
     implicitHeight: col.implicitHeight + 28
     color: "transparent"
 
@@ -241,14 +242,14 @@ PopupWindow {
                     color: wallpapers.colFg
                     font.family: wallpapers.fontFamily
                     font.bold: true
-                    font.pixelSize: 13
+                    font.pixelSize: Math.round(13 * uiScale)
                 }
                 Item { Layout.fillWidth: true }
                 Text {
                     text: wallpapers.shownItems.length + " items"
                     color: wallpapers.colMuted
                     font.family: wallpapers.fontFamily
-                    font.pixelSize: 9
+                    font.pixelSize: Math.round(9 * uiScale)
                 }
             }
 
@@ -277,7 +278,7 @@ PopupWindow {
                             text: modelData.label
                             color: parent.active ? wallpapers.colBlue : wallpapers.colMuted
                             font.family: wallpapers.fontFamily
-                            font.pixelSize: 9
+                            font.pixelSize: Math.round(9 * uiScale)
                         }
                         MouseArea {
                             anchors.fill: parent
@@ -292,9 +293,9 @@ PopupWindow {
             GridView {
                 id: grid
                 Layout.fillWidth: true
-                Layout.preferredHeight: 328
+                Layout.preferredHeight: Math.round(328 * uiScale)
                 cellWidth: width / 4
-                cellHeight: 82
+                cellHeight: Math.round(82 * uiScale)
                 clip: true
                 model: wallpapers.shownItems
 
@@ -357,7 +358,7 @@ PopupWindow {
                             anchors.left: parent.left
                             anchors.right: parent.right
                             anchors.bottom: parent.bottom
-                            height: 15
+                            height: Math.round(15 * uiScale)
                             color: Qt.rgba(0.05, 0.05, 0.08, 0.82)
                         }
                         Text {
@@ -369,9 +370,9 @@ PopupWindow {
                             text: modelData.name
                             color: "#e6e2ea"
                             font.family: wallpapers.fontFamily
-                            font.pixelSize: 8
+                            font.pixelSize: Math.round(8 * uiScale)
                             elide: Text.ElideRight
-                            height: 15
+                            height: Math.round(15 * uiScale)
                             verticalAlignment: Text.AlignVCenter
                         }
 
@@ -390,7 +391,7 @@ PopupWindow {
                                 text: "VIDEO"
                                 color: "#e6e2ea"
                                 font.family: wallpapers.fontFamily
-                                font.pixelSize: 7
+                                font.pixelSize: Math.round(7 * uiScale)
                                 font.bold: true
                             }
                         }

@@ -51,7 +51,29 @@ Scope {
     Behavior on colFg { ColorAnimation { duration: 450; easing.type: Easing.InOutQuad } }
     Behavior on colBlue { ColorAnimation { duration: 450; easing.type: Easing.InOutQuad } }
     readonly property string fontFamily: "JetBrainsMono Nerd Font" 
-    readonly property int fontSize: 13
+
+    // ---- UI scale -------------------------------------------------------
+    // The shell is pinned to DP-3, a 34" 3440x1440 panel that is physically
+    // denser than the 1080p reference display, so identical pixel sizes read
+    // smaller there. Quickshell's ScreenInfo exposes physicalPixelDensity
+    // (device px per mm), so derive the factor from the real panels instead of
+    // guessing: panel DPI / reference DPI. Set uiScaleOverride to anything
+    // > 0 (e.g. 1.12 or 1.25) to pin it by hand; 0 = automatic.
+    readonly property var shellScreen: Quickshell.screens.find(s => s.name === "DP-3")
+    readonly property var refScreen: Quickshell.screens.find(s => s.name === "HDMI-A-1")
+    readonly property real uiScaleAuto: {
+        const target = shellScreen ? shellScreen.physicalPixelDensity : 0
+        const ref = refScreen ? refScreen.physicalPixelDensity : (96 / 25.4)
+        if (!target || !ref) return 1.0
+        // Clamp: never shrink below 1, never balloon past 1.4.
+        return Math.max(1.0, Math.min(1.4, target / ref))
+    }
+    property real uiScaleOverride: 0.0
+    readonly property real uiScale: uiScaleOverride > 0
+        ? uiScaleOverride
+        : Math.round(uiScaleAuto * 100) / 100
+
+    readonly property int fontSize: Math.round(13 * uiScale)
     FileView {
         id: colorsFile
         path: "/home/nykot/.local/state/quickshell/colors.json"
@@ -157,7 +179,7 @@ Scope {
         // natively, so we add the minimum needed here rather than fork the
         // widgets to accept a plain object.
         property bool vertical: false
-        property int barSize: 26
+        property int barSize: Math.round(26 * root.uiScale)
         property string position: "top"
         property color foreground: root.colFg
         property color background: root.colBg
@@ -177,9 +199,9 @@ Scope {
         }
         // Matches your CSS: floating bar, not edge-to-edge (2560 wide,
         // centered horizontally on the 3440px monitor, 8px top margin).
-        implicitHeight: 51
+        implicitHeight: Math.round(51 * root.uiScale)
         margins {
-            top: 8
+            top: Math.round(8 * root.uiScale)
             left: 440    // (3440 - 2560) / 2 -> centers the 2560px bar
             right: 440
         }
@@ -195,9 +217,9 @@ Scope {
 
             RowLayout {
                 anchors.fill: parent
-                anchors.leftMargin: 10
-                anchors.rightMargin: 10
-                spacing: 10
+                anchors.leftMargin: Math.round(10 * root.uiScale)
+                anchors.rightMargin: Math.round(10 * root.uiScale)
+                spacing: Math.round(10 * root.uiScale)
 
                 // ---------------- LEFT: workspaces + window title ----------------
                 Item {
@@ -401,6 +423,7 @@ Scope {
                     id: portWidgetInstance
                     bar: bar
                     moduleName: "portwatch"
+                    uiScale: root.uiScale
 
                     MouseArea {
                         anchors.fill: parent
@@ -471,8 +494,8 @@ Scope {
                 // of the bar's right section, freeing the screen space.
                 Rectangle {
                     Layout.alignment: Qt.AlignVCenter
-                    Layout.preferredHeight: 32
-                    implicitWidth: barDock.implicitWidth + 12
+                    Layout.preferredHeight: Math.round(32 * root.uiScale)
+                    implicitWidth: barDock.implicitWidth + Math.round(12 * root.uiScale)
                     radius: 10
                     color: Qt.rgba(1, 1, 1, 0.04)
 
@@ -485,6 +508,7 @@ Scope {
                         colBlue: root.colBlue
                         colRed: root.colRed
                         fontFamily: root.fontFamily
+                        uiScale: root.uiScale
 
                         thermalAlert: root.tempC >= 85 || root.gpuTempC >= 85
                         dashboard: dashboardPanel
@@ -531,7 +555,7 @@ Scope {
                     }
                     color: root.colMuted
                     font.family: root.fontFamily
-                    font.pixelSize: 11
+                    font.pixelSize: Math.round(11 * uiScale)
                     elide: Text.ElideRight
                 }
 
@@ -559,8 +583,8 @@ Scope {
         anchor.rect.x: printArea.mapToItem(bar.contentItem, 0, 0).x
             + printArea.width / 2 - implicitWidth / 2
         anchor.rect.y: bar.height + 6
-        implicitWidth: 300
-        implicitHeight: Math.min(440, printPopupCol.implicitHeight + 24)
+        implicitWidth: Math.round(300 * root.uiScale)
+        implicitHeight: Math.min(Math.round(440 * root.uiScale), printPopupCol.implicitHeight + 24)
         color: "transparent"
 
         readonly property string popoutKey: "printer"
@@ -710,7 +734,7 @@ Scope {
                         color: root.printUrgent ? root.colRed
                              : root.printPrinting ? root.colBlue : root.colFg
                         font.family: root.fontFamily
-                        font.pixelSize: 16
+                        font.pixelSize: Math.round(16 * uiScale)
                     }
                     Column {
                         spacing: 2
@@ -727,7 +751,7 @@ Scope {
                             text: root.printStatusLabel()
                             color: root.printSeverityColor(root.printSeverity)
                             font.family: root.fontFamily
-                            font.pixelSize: 11
+                            font.pixelSize: Math.round(11 * uiScale)
                         }
                     }
                 }
@@ -741,7 +765,7 @@ Scope {
                     opacity: 0.8
                     wrapMode: Text.WordWrap
                     font.family: root.fontFamily
-                    font.pixelSize: 11
+                    font.pixelSize: Math.round(11 * uiScale)
                 }
 
                 Text {
@@ -749,7 +773,7 @@ Scope {
                     text: "No printer data"
                     color: "#7f849c"
                     font.family: root.fontFamily
-                    font.pixelSize: 11
+                    font.pixelSize: Math.round(11 * uiScale)
                 }
 
                 // ---- Supplies ----------------
@@ -759,7 +783,7 @@ Scope {
                     text: "SUPPLIES"
                     color: "#7f849c"
                     font.family: root.fontFamily
-                    font.pixelSize: 10
+                    font.pixelSize: Math.round(10 * uiScale)
                     font.bold: true
                 }
                 Repeater {
@@ -776,7 +800,7 @@ Scope {
                             text: root.printSupplyLabel(modelData)
                             color: root.colFg
                             font.family: root.fontFamily
-                            font.pixelSize: 11
+                            font.pixelSize: Math.round(11 * uiScale)
                             width: 70
                             elide: Text.ElideRight
                         }
@@ -802,7 +826,7 @@ Scope {
                             text: root.printLevelText(modelData)
                             color: root.printSeverityColor(modelData.state || "ok")
                             font.family: root.fontFamily
-                            font.pixelSize: 11
+                            font.pixelSize: Math.round(11 * uiScale)
                             width: 34
                             horizontalAlignment: Text.AlignRight
                         }
@@ -816,7 +840,7 @@ Scope {
                     text: "TRAYS"
                     color: "#7f849c"
                     font.family: root.fontFamily
-                    font.pixelSize: 10
+                    font.pixelSize: Math.round(10 * uiScale)
                     font.bold: true
                 }
                 Repeater {
@@ -830,7 +854,7 @@ Scope {
                         color: root.colFg
                         opacity: 0.85
                         font.family: root.fontFamily
-                        font.pixelSize: 11
+                        font.pixelSize: Math.round(11 * uiScale)
                     }
                 }
 
@@ -847,7 +871,7 @@ Scope {
                             : ""
                         color: root.colFg
                         font.family: root.fontFamily
-                        font.pixelSize: 11
+                        font.pixelSize: Math.round(11 * uiScale)
                     }
                     Text {
                         text: root.printReport && root.printReport.impressions !== null
@@ -856,7 +880,7 @@ Scope {
                             : ""
                         color: "#7f849c"
                         font.family: root.fontFamily
-                        font.pixelSize: 11
+                        font.pixelSize: Math.round(11 * uiScale)
                     }
                 }
 
@@ -868,7 +892,7 @@ Scope {
                     color: root.colRed
                     wrapMode: Text.WordWrap
                     font.family: root.fontFamily
-                    font.pixelSize: 10
+                    font.pixelSize: Math.round(10 * uiScale)
                 }
                 RowLayout {
                     width: parent.width
@@ -876,14 +900,14 @@ Scope {
                         text: root.printUpdated !== "" ? "updated " + root.printUpdated : ""
                         color: "#7f849c"
                         font.family: root.fontFamily
-                        font.pixelSize: 10
+                        font.pixelSize: Math.round(10 * uiScale)
                     }
                     Item { Layout.fillWidth: true }
                     Text {
                         text: "󰑐"
                         color: root.colBlue
                         font.family: root.fontFamily
-                        font.pixelSize: 12
+                        font.pixelSize: Math.round(12 * uiScale)
                         rotation: root.printSpinAngle
                         NumberAnimation {
                             id: printSpin
@@ -919,6 +943,7 @@ Scope {
         colFg: root.colFg
         colBlue: root.colBlue
         fontFamily: root.fontFamily
+        uiScale: root.uiScale
         anchorWindow: bar
     }
 
@@ -931,6 +956,7 @@ Scope {
         colRed: root.colRed
         colWarn: root.colWarn
         fontFamily: root.fontFamily
+        uiScale: root.uiScale
 
         anchorWindow: bar
 
@@ -959,6 +985,7 @@ Scope {
         colGreen: root.colGreen
         colRed: root.colRed
         fontFamily: root.fontFamily
+        uiScale: root.uiScale
 
         anchorWindow: bar
     }
@@ -971,6 +998,7 @@ Scope {
         colRed: root.colRed
         colGreen: root.colGreen
         fontFamily: root.fontFamily
+        uiScale: root.uiScale
 
         anchorWindow: bar
     }
@@ -983,6 +1011,7 @@ Scope {
         colGreen: root.colGreen
         colRed: root.colRed
         fontFamily: root.fontFamily
+        uiScale: root.uiScale
 
         anchorWindow: bar
     }
@@ -994,6 +1023,7 @@ Scope {
         colBlue: root.colBlue
         colRed: root.colRed
         fontFamily: root.fontFamily
+        uiScale: root.uiScale
 
         anchorWindow: bar
     }

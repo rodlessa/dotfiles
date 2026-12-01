@@ -22,6 +22,7 @@ PopupWindow {
     property color colRed
     property color colMuted: "#7f849c"
     property string fontFamily
+    property real uiScale: 1
 
     property var anchorWindow: null
     property bool open: false
@@ -139,7 +140,7 @@ PopupWindow {
     anchor.rect.x: anchorWindow ? anchorWindow.width - implicitWidth - 12 : 0
     anchor.rect.y: anchorWindow ? anchorWindow.height + 6 : 0
     anchor.adjustment: PopupAdjustment.SlideX
-    implicitWidth: 320
+    implicitWidth: Math.round(320 * uiScale)
     implicitHeight: col.implicitHeight + 28
     color: "transparent"
 
@@ -296,14 +297,14 @@ PopupWindow {
                     color: audio.colFg
                     font.family: audio.fontFamily
                     font.bold: true
-                    font.pixelSize: 13
+                    font.pixelSize: Math.round(13 * uiScale)
                 }
                 Item { Layout.fillWidth: true }
                 Text {
                     text: "output"
                     color: audio.colMuted
                     font.family: audio.fontFamily
-                    font.pixelSize: 9
+                    font.pixelSize: Math.round(9 * uiScale)
                 }
             }
 
@@ -316,7 +317,7 @@ PopupWindow {
                     text: audio.masterMuted ? "\uF026" : "\uF028"
                     color: audio.masterMuted ? audio.colRed : audio.colFg
                     font.family: audio.fontFamily
-                    font.pixelSize: 13
+                    font.pixelSize: Math.round(13 * uiScale)
                     MouseArea {
                         anchors.fill: parent
                         anchors.margins: -6
@@ -339,7 +340,7 @@ PopupWindow {
                     text: Math.round(audio.masterVolume * 100) + "%"
                     color: audio.masterMuted ? audio.colMuted : audio.colFg
                     font.family: audio.fontFamily
-                    font.pixelSize: 10
+                    font.pixelSize: Math.round(10 * uiScale)
                 }
             }
 
@@ -355,7 +356,7 @@ PopupWindow {
                         required property var modelData
                         readonly property bool current: modelData === Pipewire.defaultAudioSink
                         Layout.fillWidth: true
-                        Layout.preferredHeight: 28
+                        Layout.preferredHeight: Math.round(28 * uiScale)
                         radius: 6
                         color: current ? Qt.rgba(audio.colBlue.r, audio.colBlue.g, audio.colBlue.b, 0.16) : "transparent"
                         Behavior on color { ColorAnimation { duration: 140 } }
@@ -396,7 +397,7 @@ PopupWindow {
                                 text: audio.sinkLabel(modelData)
                                 color: parent.parent.current ? audio.colBlue : audio.colFg
                                 font.family: audio.fontFamily
-                                font.pixelSize: 11
+                                font.pixelSize: Math.round(11 * uiScale)
                                 elide: Text.ElideRight
                                 Layout.fillWidth: true
                             }
@@ -405,7 +406,7 @@ PopupWindow {
                                 text: "muted"
                                 color: audio.colMuted
                                 font.family: audio.fontFamily
-                                font.pixelSize: 9
+                                font.pixelSize: Math.round(9 * uiScale)
                             }
                         }
                         MouseArea {
@@ -431,7 +432,7 @@ PopupWindow {
                 text: "Applications"
                 color: audio.colMuted
                 font.family: audio.fontFamily
-                font.pixelSize: 9
+                font.pixelSize: Math.round(9 * uiScale)
                 font.bold: true
             }
             Text {
@@ -439,7 +440,7 @@ PopupWindow {
                 text: "No active playback streams"
                 color: audio.colMuted
                 font.family: audio.fontFamily
-                font.pixelSize: 10
+                font.pixelSize: Math.round(10 * uiScale)
             }
             Repeater {
                 model: audio.streams
@@ -455,7 +456,7 @@ PopupWindow {
                             text: audio.streamLabel(modelData)
                             color: audio.colFg
                             font.family: audio.fontFamily
-                            font.pixelSize: 11
+                            font.pixelSize: Math.round(11 * uiScale)
                             elide: Text.ElideRight
                             Layout.fillWidth: true
                         }
@@ -463,7 +464,7 @@ PopupWindow {
                             text: modelData.audio && modelData.audio.muted ? "\uF026" : "\uF028"
                             color: modelData.audio && modelData.audio.muted ? audio.colRed : audio.colMuted
                             font.family: audio.fontFamily
-                            font.pixelSize: 11
+                            font.pixelSize: Math.round(11 * uiScale)
                             MouseArea {
                                 anchors.fill: parent
                                 anchors.margins: -5
@@ -478,7 +479,7 @@ PopupWindow {
                             text: Math.round((modelData.audio ? modelData.audio.volume : 0) * 100) + "%"
                             color: audio.colMuted
                             font.family: audio.fontFamily
-                            font.pixelSize: 10
+                            font.pixelSize: Math.round(10 * uiScale)
                         }
                     }
                     Text {
@@ -487,7 +488,7 @@ PopupWindow {
                         color: audio.colMuted
                         opacity: 0.75
                         font.family: audio.fontFamily
-                        font.pixelSize: 9
+                        font.pixelSize: Math.round(9 * uiScale)
                         elide: Text.ElideRight
                         Layout.fillWidth: true
                     }
@@ -519,12 +520,12 @@ PopupWindow {
                     text: "EasyEffects"
                     color: audio.colFg
                     font.family: audio.fontFamily
-                    font.pixelSize: 11
+                    font.pixelSize: Math.round(11 * uiScale)
                     Layout.fillWidth: true
                 }
                 Rectangle {
                     Layout.preferredWidth: 62
-                    Layout.preferredHeight: 24
+                    Layout.preferredHeight: Math.round(24 * uiScale)
                     radius: 6
                     color: !audio.eeRunning
                         ? Qt.rgba(audio.colBlue.r, audio.colBlue.g, audio.colBlue.b, 0.16)
@@ -539,7 +540,7 @@ PopupWindow {
                         color: !audio.eeRunning ? audio.colBlue
                             : audio.eeBypass ? audio.colGreen : audio.colMuted
                         font.family: audio.fontFamily
-                        font.pixelSize: 9
+                        font.pixelSize: Math.round(9 * uiScale)
                     }
                     MouseArea {
                         anchors.fill: parent
@@ -559,7 +560,7 @@ PopupWindow {
                         required property var modelData
                         readonly property bool active: audio.eePreset === modelData
                         Layout.fillWidth: true
-                        Layout.preferredHeight: 24
+                        Layout.preferredHeight: Math.round(24 * uiScale)
                         radius: 6
                         color: active
                             ? Qt.rgba(audio.colBlue.r, audio.colBlue.g, audio.colBlue.b, 0.18)
@@ -590,7 +591,7 @@ PopupWindow {
                             text: modelData
                             color: parent.active ? audio.colBlue : audio.colMuted
                             font.family: audio.fontFamily
-                            font.pixelSize: 9
+                            font.pixelSize: Math.round(9 * uiScale)
                         }
                         MouseArea {
                             id: presetMouse

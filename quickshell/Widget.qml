@@ -6,6 +6,7 @@ Item {
   id: root
 
   property var bar
+  property real uiScale: 1
   property string moduleName
   property var settings
 
@@ -268,7 +269,7 @@ Item {
       text: ""
       color: root.iconColor
       font.family: bar ? bar.fontFamily : "monospace"
-      font.pixelSize: 14
+      font.pixelSize: Math.round(14 * uiScale)
       horizontalAlignment: Text.AlignHCenter
     }
 
@@ -277,7 +278,7 @@ Item {
       text: String(root.ownPorts.length)
       color: root.iconColor
       font.family: bar ? bar.fontFamily : "monospace"
-      font.pixelSize: 11
+      font.pixelSize: Math.round(11 * uiScale)
       font.bold: true
       horizontalAlignment: Text.AlignHCenter
     }
@@ -299,6 +300,7 @@ Item {
     anchorItem: root
     bar: root.bar
     owner: root
+    uiScale: root.uiScale
     ownPorts: root.ownPorts
     appPorts: root.appPorts
     systemPorts: root.systemPorts
