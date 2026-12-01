@@ -27,22 +27,72 @@ PopupWindow {
     property var anchorWindow: null
     property bool open: false
 
+    // Shared popup coordinator (bar.activePopout) + fast swap-close.
+    readonly property string popoutKey: "inspector"
+    property bool fastClose: false
+    property bool grabReady: false
+
     // Open/close animation; keep the window alive during fade-out.
     property real animIn: 0
     property bool closing: false
-    Behavior on animIn { SpringAnimation { spring: 4.5; damping: 0.32; epsilon: 0.004 } }
+    Behavior on animIn { enabled: !inspector.fastClose; SpringAnimation { spring: 4.5; damping: 0.32; epsilon: 0.004 } }
     visible: open || closing
+    function closeFast() {
+        if (!inspector.open) return
+        inspector.fastClose = true
+        inspector.close()
+    }
+
     onOpenChanged: {
         if (inspector.open) {
+            fastCloseAnim.stop()
+            inspector.fastClose = false
+            inspector.grabReady = false
+            grabDelay.restart()
             inspector.closing = false
             inspector.animIn = 1
+            if (inspector.anchorWindow) inspector.anchorWindow.requestPopout(inspector.popoutKey)
         } else {
-            inspector.animIn = 0
+            if (inspector.fastClose) {
+                fastCloseAnim.stop()
+                fastCloseAnim.from = inspector.animIn
+                fastCloseAnim.restart()
+            } else {
+                inspector.animIn = 0
+            }
+            inspector.grabReady = false
+            grabDelay.stop()
             inspector.closing = true
             closeTimer.restart()
+            if (inspector.anchorWindow) inspector.anchorWindow.releasePopout(inspector.popoutKey)
         }
     }
     Timer { id: closeTimer; interval: 340; onTriggered: inspector.closing = false }
+    NumberAnimation {
+        id: fastCloseAnim
+        target: inspector
+        property: "animIn"
+        to: 0
+        duration: 100
+        easing.type: Easing.OutCubic
+        onFinished: inspector.fastClose = false
+    }
+    Timer { id: grabDelay; interval: 160; onTriggered: inspector.grabReady = true }
+
+    Connections {
+        target: inspector.anchorWindow
+        ignoreUnknownSignals: true
+        function onActivePopoutChanged() {
+            if (inspector.open && inspector.anchorWindow
+                    && inspector.anchorWindow.activePopout !== inspector.popoutKey)
+                inspector.closeFast()
+        }
+    }
+    HyprlandFocusGrab {
+        active: inspector.open && inspector.grabReady
+        windows: inspector.anchorWindow ? [inspector, inspector.anchorWindow] : [inspector]
+        onCleared: inspector.close()
+    }
 
     // Anchored to the bar: below it, right-aligned with the bar.
     anchor.window: anchorWindow
@@ -159,10 +209,31 @@ PopupWindow {
                 spacing: 8
 
                 Rectangle {
+                    id: floatBtn
                     Layout.fillWidth: true
                     Layout.preferredHeight: 28
                     radius: 6
                     color: Qt.rgba(inspector.colBlue.r, inspector.colBlue.g, inspector.colBlue.b, 0.15)
+                    clip: true
+                    scale: floatArea.pressed ? 0.94 : 1
+                    Behavior on scale { SpringAnimation { spring: 6; damping: 0.45; epsilon: 0.005 } }
+
+                    Rectangle {
+                        id: floatRipple
+                        anchors.centerIn: parent
+                        width: 4
+                        height: 4
+                        radius: width / 2
+                        opacity: 0
+                        color: Qt.rgba(inspector.colBlue.r, inspector.colBlue.g, inspector.colBlue.b, 0.30)
+                    }
+                    ParallelAnimation {
+                        id: floatRippleAnim
+                        NumberAnimation { target: floatRipple; property: "width"; from: 4; to: floatBtn.width * 1.1; duration: 280; easing.type: Easing.OutCubic }
+                        NumberAnimation { target: floatRipple; property: "height"; from: 4; to: floatBtn.width * 1.1; duration: 280; easing.type: Easing.OutCubic }
+                        NumberAnimation { target: floatRipple; property: "opacity"; from: 0.30; to: 0; duration: 300; easing.type: Easing.OutCubic }
+                    }
+
                     Text {
                         anchors.centerIn: parent
                         text: inspector.info.floating ? "Tile" : "Float"
@@ -171,19 +242,63 @@ PopupWindow {
                         font.pixelSize: 11
                     }
                     MouseArea {
+                        id: floatArea
                         anchors.fill: parent
                         cursorShape: Qt.PointingHandCursor
+                        onPressed: {
+                            floatRipple.width = 4
+                            floatRipple.height = 4
+                            floatRipple.opacity = 0.30
+                            floatRippleAnim.restart()
+                        }
                         onClicked: Hyprland.dispatch("hl.dsp.window.float({ action = \"toggle\" })")
                     }
                 }
 
                 Rectangle {
+                    id: killBtn
                     Layout.fillWidth: true
                     Layout.preferredHeight: 28
                     radius: 6
                     color: inspector.armedAction === "kill"
                         ? Qt.rgba(inspector.colRed.r, inspector.colRed.g, inspector.colRed.b, 0.3)
                         : Qt.rgba(inspector.colRed.r, inspector.colRed.g, inspector.colRed.b, 0.15)
+                    Behavior on color { ColorAnimation { duration: 140 } }
+                    clip: true
+                    scale: killArea.pressed ? 0.94 : 1
+                    Behavior on scale { SpringAnimation { spring: 6; damping: 0.45; epsilon: 0.005 } }
+
+                    property real wiggle: 0
+                    transform: Translate { x: killBtn.wiggle }
+                    SequentialAnimation {
+                        id: wiggleAnim
+                        NumberAnimation { target: killBtn; property: "wiggle"; to: -3; duration: 60; easing.type: Easing.OutCubic }
+                        NumberAnimation { target: killBtn; property: "wiggle"; to: 3; duration: 60; easing.type: Easing.InOutQuad }
+                        NumberAnimation { target: killBtn; property: "wiggle"; to: 0; duration: 80; easing.type: Easing.OutCubic }
+                    }
+                    Connections {
+                        target: inspector
+                        function onArmedActionChanged() {
+                            if (inspector.armedAction === "kill") wiggleAnim.restart()
+                        }
+                    }
+
+                    Rectangle {
+                        id: killRipple
+                        anchors.centerIn: parent
+                        width: 4
+                        height: 4
+                        radius: width / 2
+                        opacity: 0
+                        color: Qt.rgba(inspector.colRed.r, inspector.colRed.g, inspector.colRed.b, 0.30)
+                    }
+                    ParallelAnimation {
+                        id: killRippleAnim
+                        NumberAnimation { target: killRipple; property: "width"; from: 4; to: killBtn.width * 1.1; duration: 280; easing.type: Easing.OutCubic }
+                        NumberAnimation { target: killRipple; property: "height"; from: 4; to: killBtn.width * 1.1; duration: 280; easing.type: Easing.OutCubic }
+                        NumberAnimation { target: killRipple; property: "opacity"; from: 0.30; to: 0; duration: 300; easing.type: Easing.OutCubic }
+                    }
+
                     Text {
                         anchors.centerIn: parent
                         text: inspector.armedAction === "kill" ? "Confirm?" : "Kill"
@@ -192,8 +307,15 @@ PopupWindow {
                         font.pixelSize: 11
                     }
                     MouseArea {
+                        id: killArea
                         anchors.fill: parent
                         cursorShape: Qt.PointingHandCursor
+                        onPressed: {
+                            killRipple.width = 4
+                            killRipple.height = 4
+                            killRipple.opacity = 0.30
+                            killRippleAnim.restart()
+                        }
                         onClicked: inspector.runArmed("kill", function() {
                             if (inspector.info.pid) {
                                 killProc.command = ["kill", "-9", String(inspector.info.pid)]
@@ -216,22 +338,34 @@ PopupWindow {
                 Repeater {
                     model: 9
                     delegate: Rectangle {
+                        id: chip
                         required property int index
+                        readonly property bool current: inspector.tl && inspector.tl.workspace
+                            && inspector.tl.workspace.id === (index + 1)
                         Layout.preferredWidth: 20
                         Layout.preferredHeight: 20
                         radius: 4
-                        color: "transparent"
-                        border.color: inspector.colMuted
+                        color: chip.current
+                            ? Qt.rgba(inspector.colBlue.r, inspector.colBlue.g, inspector.colBlue.b, 0.22)
+                            : chipMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.08) : "transparent"
+                        border.color: chip.current ? inspector.colBlue : inspector.colMuted
                         border.width: 1
+                        scale: chipMouse.containsMouse ? 1.12 : 1
+                        Behavior on scale { SpringAnimation { spring: 6; damping: 0.45; epsilon: 0.005 } }
+                        Behavior on color { ColorAnimation { duration: 140 } }
+                        Behavior on border.color { ColorAnimation { duration: 140 } }
                         Text {
                             anchors.centerIn: parent
                             text: index + 1
-                            color: inspector.colFg
+                            color: chip.current ? inspector.colBlue : inspector.colFg
                             font.family: inspector.fontFamily
                             font.pixelSize: 10
+                            Behavior on color { ColorAnimation { duration: 140 } }
                         }
                         MouseArea {
+                            id: chipMouse
                             anchors.fill: parent
+                            hoverEnabled: true
                             cursorShape: Qt.PointingHandCursor
                             onClicked: Hyprland.dispatch("hl.dsp.window.move({ workspace = \"" + (index + 1) + "\" })")
                         }

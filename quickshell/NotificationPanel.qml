@@ -7,8 +7,10 @@
 
 import QtQuick
 import QtQuick.Layouts
+import QtQuick.Shapes
 import Quickshell
 import Quickshell.Wayland
+import Quickshell.Hyprland
 import Quickshell.Io
 import Quickshell.Services.Notifications
 
@@ -25,6 +27,11 @@ Item {
 
     property var anchorWindow: null
     property bool panelOpen: false
+
+    // Shared popup coordinator (bar.activePopout) + fast swap-close.
+    readonly property string popoutKey: "notifications"
+    property bool fastClose: false
+    property bool grabReady: false
     property int unreadCount: 0
     property bool dnd: false
 
@@ -71,18 +78,63 @@ Item {
     // fade-out runs (Quickshell deletes popup windows when they go invisible).
     property real panelAnim: 0
     property bool panelClosing: false
-    Behavior on panelAnim { SpringAnimation { spring: 4.5; damping: 0.32; epsilon: 0.004 } }
+    Behavior on panelAnim { enabled: !root.fastClose; SpringAnimation { spring: 4.5; damping: 0.32; epsilon: 0.004 } }
+    function closeFast() {
+        if (!root.panelOpen) return
+        root.fastClose = true
+        root.close()
+    }
+
     onPanelOpenChanged: {
         if (root.panelOpen) {
+            fastCloseAnim.stop()
+            root.fastClose = false
+            root.grabReady = false
+            grabDelay.restart()
             root.panelClosing = false
             root.panelAnim = 1
+            if (root.anchorWindow) root.anchorWindow.requestPopout(root.popoutKey)
         } else {
-            root.panelAnim = 0
+            if (root.fastClose) {
+                fastCloseAnim.stop()
+                fastCloseAnim.from = root.panelAnim
+                fastCloseAnim.restart()
+            } else {
+                root.panelAnim = 0
+            }
+            root.grabReady = false
+            grabDelay.stop()
             root.panelClosing = true
             panelCloseTimer.restart()
+            if (root.anchorWindow) root.anchorWindow.releasePopout(root.popoutKey)
         }
     }
     Timer { id: panelCloseTimer; interval: 340; onTriggered: root.panelClosing = false }
+    NumberAnimation {
+        id: fastCloseAnim
+        target: root
+        property: "panelAnim"
+        to: 0
+        duration: 100
+        easing.type: Easing.OutCubic
+        onFinished: root.fastClose = false
+    }
+    Timer { id: grabDelay; interval: 160; onTriggered: root.grabReady = true }
+
+    Connections {
+        target: root.anchorWindow
+        ignoreUnknownSignals: true
+        function onActivePopoutChanged() {
+            if (root.panelOpen && root.anchorWindow
+                    && root.anchorWindow.activePopout !== root.popoutKey)
+                root.closeFast()
+        }
+    }
+    HyprlandFocusGrab {
+        active: root.panelOpen && root.grabReady
+        windows: root.anchorWindow ? [panel, root.anchorWindow] : [panel]
+        onCleared: root.close()
+    }
 
     function open() { root.panelOpen = true; root.unreadCount = 0 }
     function close() { root.panelOpen = false }
@@ -523,12 +575,17 @@ Item {
                     required property int life
 
                     property real progress: 1
+                    // Perimeter of the inset border path, in units of stroke
+                    // width (2), so the dash fully covers the card at progress 1.
+                    readonly property real borderPerimeter:
+                        2 * ((width - 2) + (height - 2)) - 8 * 9 + 2 * Math.PI * 9
+                    readonly property real borderDashLen: borderPerimeter / 2
 
                     width: toastList.width
                     implicitHeight: toastInner.implicitHeight + 20
                     radius: 10
                     color: Qt.rgba(root.colBg.r, root.colBg.g, root.colBg.b, 0.95)
-                    border.color: root.colBlue
+                    border.color: Qt.rgba(root.colBlue.r, root.colBlue.g, root.colBlue.b, 0.22)
                     border.width: 1
 
                     NumberAnimation {
@@ -541,14 +598,27 @@ Item {
                     }
                     Component.onCompleted: lifeAnim.restart()
 
-                    Rectangle {
-                        anchors.left: parent.left
-                        anchors.bottom: parent.bottom
-                        anchors.leftMargin: 1
-                        height: 2
-                        radius: 1
-                        width: Math.max(0, (parent.width - 2) * parent.progress)
-                        color: Qt.rgba(root.colBlue.r, root.colBlue.g, root.colBlue.b, 0.85)
+                    // Lifetime countdown: a full-perimeter dash that recedes.
+                    Shape {
+                        anchors.fill: parent
+                        preferredRendererType: Shape.CurveRenderer
+                        ShapePath {
+                            strokeColor: Qt.rgba(root.colBlue.r, root.colBlue.g, root.colBlue.b, 0.90)
+                            strokeWidth: 2
+                            fillColor: "transparent"
+                            capStyle: ShapePath.RoundCap
+                            joinStyle: ShapePath.RoundJoin
+                            strokeStyle: ShapePath.DashLine
+                            dashPattern: [toastCard.borderDashLen, toastCard.borderDashLen]
+                            dashOffset: (1 - toastCard.progress) * toastCard.borderDashLen
+                            PathRectangle {
+                                x: 1
+                                y: 1
+                                width: toastCard.width - 2
+                                height: toastCard.height - 2
+                                radius: 9
+                            }
+                        }
                     }
 
                     ColumnLayout {

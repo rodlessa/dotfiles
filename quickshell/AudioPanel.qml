@@ -8,6 +8,7 @@ import QtQuick
 import QtQuick.Layouts
 import Quickshell
 import Quickshell.Wayland
+import Quickshell.Hyprland
 import Quickshell.Io
 import Quickshell.Services.Pipewire
 
@@ -25,23 +26,72 @@ PopupWindow {
     property var anchorWindow: null
     property bool open: false
 
+    readonly property string popoutKey: "audio"
+    property bool fastClose: false
+    property bool grabReady: false
+
     // Open/close animation (keep the window mapped during fade-out).
     property real animIn: 0
     property bool closing: false
-    Behavior on animIn { SpringAnimation { spring: 4.5; damping: 0.32; epsilon: 0.004 } }
+    Behavior on animIn { enabled: !audio.fastClose; SpringAnimation { spring: 4.5; damping: 0.32; epsilon: 0.004 } }
     visible: open || closing
+    function closeFast() {
+        if (!audio.open) return
+        audio.fastClose = true
+        audio.close()
+    }
+
     onOpenChanged: {
         if (audio.open) {
+            fastCloseAnim.stop()
+            audio.fastClose = false
+            audio.grabReady = false
+            grabDelay.restart()
             audio.closing = false
             audio.animIn = 1
+            if (audio.anchorWindow) audio.anchorWindow.requestPopout(audio.popoutKey)
             audio.refresh()
         } else {
-            audio.animIn = 0
+            if (audio.fastClose) {
+                fastCloseAnim.stop()
+                fastCloseAnim.from = audio.animIn
+                fastCloseAnim.restart()
+            } else {
+                audio.animIn = 0
+            }
+            audio.grabReady = false
+            grabDelay.stop()
             audio.closing = true
             closeTimer.restart()
+            if (audio.anchorWindow) audio.anchorWindow.releasePopout(audio.popoutKey)
         }
     }
     Timer { id: closeTimer; interval: 340; onTriggered: audio.closing = false }
+    NumberAnimation {
+        id: fastCloseAnim
+        target: audio
+        property: "animIn"
+        to: 0
+        duration: 100
+        easing.type: Easing.OutCubic
+        onFinished: audio.fastClose = false
+    }
+    Timer { id: grabDelay; interval: 160; onTriggered: audio.grabReady = true }
+
+    Connections {
+        target: audio.anchorWindow
+        ignoreUnknownSignals: true
+        function onActivePopoutChanged() {
+            if (audio.open && audio.anchorWindow
+                    && audio.anchorWindow.activePopout !== audio.popoutKey)
+                audio.closeFast()
+        }
+    }
+    HyprlandFocusGrab {
+        active: audio.open && audio.grabReady
+        windows: audio.anchorWindow ? [audio, audio.anchorWindow] : [audio]
+        onCleared: audio.close()
+    }
 
     function toggle() { audio.open = !audio.open }
     function close() { audio.open = false }

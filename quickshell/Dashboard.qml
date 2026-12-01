@@ -9,6 +9,7 @@ import QtQuick.Layouts
 import QtQuick.Shapes
 import Quickshell
 import Quickshell.Wayland
+import Quickshell.Hyprland
 import Quickshell.Io
 import Quickshell.Services.Mpris
 
@@ -72,11 +73,16 @@ PopupWindow {
     property var anchorWindow: null
     property bool open: false
 
+    // Shared popup coordinator (bar.activePopout) + fast swap-close.
+    readonly property string popoutKey: "dashboard"
+    property bool fastClose: false
+    property bool grabReady: false
+
     // Open/close animation. The Qt window is deleted when hidden, so it has to
     // stay visible until the fade-out finishes.
     property real animIn: 0
     property bool closing: false
-    Behavior on animIn { SpringAnimation { spring: 4.5; damping: 0.32; epsilon: 0.004 } }
+    Behavior on animIn { enabled: !dash.fastClose; SpringAnimation { spring: 4.5; damping: 0.32; epsilon: 0.004 } }
     visible: open || closing
     property real memSweep: 1
     function playPerfSweep() {
@@ -90,18 +96,63 @@ PopupWindow {
     }
     onTabIndexChanged: if (dash.open && dash.tabIndex === 2) dash.playPerfSweep()
 
+    function closeFast() {
+        if (!dash.open) return
+        dash.fastClose = true
+        dash.close()
+    }
+
     onOpenChanged: {
         if (dash.open) {
+            fastCloseAnim.stop()
+            dash.fastClose = false
+            dash.grabReady = false
+            grabDelay.restart()
             dash.closing = false
             dash.animIn = 1
+            if (dash.anchorWindow) dash.anchorWindow.requestPopout(dash.popoutKey)
             if (dash.tabIndex === 2) dash.playPerfSweep()
         } else {
-            dash.animIn = 0
+            if (dash.fastClose) {
+                fastCloseAnim.stop()
+                fastCloseAnim.from = dash.animIn
+                fastCloseAnim.restart()
+            } else {
+                dash.animIn = 0
+            }
+            dash.grabReady = false
+            grabDelay.stop()
             dash.closing = true
             closeTimer.restart()
+            if (dash.anchorWindow) dash.anchorWindow.releasePopout(dash.popoutKey)
         }
     }
     Timer { id: closeTimer; interval: 340; onTriggered: dash.closing = false }
+    NumberAnimation {
+        id: fastCloseAnim
+        target: dash
+        property: "animIn"
+        to: 0
+        duration: 100
+        easing.type: Easing.OutCubic
+        onFinished: dash.fastClose = false
+    }
+    Timer { id: grabDelay; interval: 160; onTriggered: dash.grabReady = true }
+
+    Connections {
+        target: dash.anchorWindow
+        ignoreUnknownSignals: true
+        function onActivePopoutChanged() {
+            if (dash.open && dash.anchorWindow
+                    && dash.anchorWindow.activePopout !== dash.popoutKey)
+                dash.closeFast()
+        }
+    }
+    HyprlandFocusGrab {
+        active: dash.open && dash.grabReady
+        windows: dash.anchorWindow ? [dash, dash.anchorWindow] : [dash]
+        onCleared: dash.close()
+    }
     SequentialAnimation {
         id: memSweepAnim
         PauseAnimation { duration: 220 }

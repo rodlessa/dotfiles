@@ -9,6 +9,7 @@ import QtQuick
 import QtQuick.Layouts
 import Quickshell
 import Quickshell.Wayland
+import Quickshell.Hyprland
 import Quickshell.Io
 
 PopupWindow {
@@ -24,22 +25,71 @@ PopupWindow {
     property var anchorWindow: null
     property bool open: false
 
+    readonly property string popoutKey: "wallpapers"
+    property bool fastClose: false
+    property bool grabReady: false
+
     property real animIn: 0
     property bool closing: false
-    Behavior on animIn { SpringAnimation { spring: 4.5; damping: 0.32; epsilon: 0.004 } }
+    Behavior on animIn { enabled: !wallpapers.fastClose; SpringAnimation { spring: 4.5; damping: 0.32; epsilon: 0.004 } }
     visible: open || closing
+    function closeFast() {
+        if (!wallpapers.open) return
+        wallpapers.fastClose = true
+        wallpapers.close()
+    }
+
     onOpenChanged: {
         if (wallpapers.open) {
+            fastCloseAnim.stop()
+            wallpapers.fastClose = false
+            wallpapers.grabReady = false
+            grabDelay.restart()
             wallpapers.closing = false
             wallpapers.animIn = 1
+            if (wallpapers.anchorWindow) wallpapers.anchorWindow.requestPopout(wallpapers.popoutKey)
             wallpapers.refresh()
         } else {
-            wallpapers.animIn = 0
+            if (wallpapers.fastClose) {
+                fastCloseAnim.stop()
+                fastCloseAnim.from = wallpapers.animIn
+                fastCloseAnim.restart()
+            } else {
+                wallpapers.animIn = 0
+            }
+            wallpapers.grabReady = false
+            grabDelay.stop()
             wallpapers.closing = true
             closeTimer.restart()
+            if (wallpapers.anchorWindow) wallpapers.anchorWindow.releasePopout(wallpapers.popoutKey)
         }
     }
     Timer { id: closeTimer; interval: 340; onTriggered: wallpapers.closing = false }
+    NumberAnimation {
+        id: fastCloseAnim
+        target: wallpapers
+        property: "animIn"
+        to: 0
+        duration: 100
+        easing.type: Easing.OutCubic
+        onFinished: wallpapers.fastClose = false
+    }
+    Timer { id: grabDelay; interval: 160; onTriggered: wallpapers.grabReady = true }
+
+    Connections {
+        target: wallpapers.anchorWindow
+        ignoreUnknownSignals: true
+        function onActivePopoutChanged() {
+            if (wallpapers.open && wallpapers.anchorWindow
+                    && wallpapers.anchorWindow.activePopout !== wallpapers.popoutKey)
+                wallpapers.closeFast()
+        }
+    }
+    HyprlandFocusGrab {
+        active: wallpapers.open && wallpapers.grabReady
+        windows: wallpapers.anchorWindow ? [wallpapers, wallpapers.anchorWindow] : [wallpapers]
+        onCleared: wallpapers.close()
+    }
 
     function toggle() { wallpapers.open = !wallpapers.open }
     function close() { wallpapers.open = false }

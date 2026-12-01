@@ -23,9 +23,9 @@ PopupWindow {
   signal killRequested(var p)
   signal refreshRequested()
 
-  readonly property var coordinatorKey: owner || root
+  readonly property string coordinatorKey: "ports"
   readonly property var anchorWindow: anchorItem ? anchorItem.QsWindow.window : null
-  readonly property color bg: Commons.Color.popups.background
+  readonly property color bg: bar ? bar.background : Commons.Color.popups.background
   readonly property color borderColor: Commons.Color.popups.border
   readonly property color accent: Commons.Color.accent
   readonly property color muted: Commons.Color.muted
@@ -42,19 +42,72 @@ PopupWindow {
   implicitWidth: 380
   implicitHeight: Math.min(460, Math.max(120, content.implicitHeight + cardPadding * 2))
 
-  visible: open || card.opacity > 0
+  visible: open || closing
   color: "transparent"
 
+  // Open/close animation: same spring unfold as every other popup.
+  property real animIn: 0
+  property bool closing: false
+  property bool fastClose: false
+  property bool grabReady: false
+  Behavior on animIn { enabled: !root.fastClose; SpringAnimation { spring: 4.5; damping: 0.32; epsilon: 0.004 } }
+  Timer { id: closeTimer; interval: 340; onTriggered: root.closing = false }
+
   function close() { root.open = false }
+  function closeFast() {
+    if (!root.open) return
+    root.fastClose = true
+    root.close()
+  }
+
+  NumberAnimation {
+    id: fastCloseAnim
+    target: root
+    property: "animIn"
+    to: 0
+    duration: 100
+    easing.type: Easing.OutCubic
+    onFinished: root.fastClose = false
+  }
+
+  Timer { id: grabDelay; interval: 160; onTriggered: root.grabReady = true }
+
+  Connections {
+    target: root.bar
+    ignoreUnknownSignals: true
+    function onActivePopoutChanged() {
+      if (root.open && root.bar && root.bar.activePopout !== root.coordinatorKey)
+        root.closeFast()
+    }
+  }
 
   onOpenChanged: {
-    if (!bar) return
-    if (open) bar.requestPopout(coordinatorKey)
-    else if (bar.activePopout === coordinatorKey) bar.releasePopout(coordinatorKey)
+    if (open) {
+      fastCloseAnim.stop()
+      root.fastClose = false
+      root.grabReady = false
+      grabDelay.restart()
+      root.closing = false
+      root.animIn = 1
+      if (bar) bar.requestPopout(coordinatorKey)
+    } else {
+      if (root.fastClose) {
+        fastCloseAnim.stop()
+        fastCloseAnim.from = root.animIn
+        fastCloseAnim.restart()
+      } else {
+        root.animIn = 0
+      }
+      root.grabReady = false
+      grabDelay.stop()
+      root.closing = true
+      closeTimer.restart()
+      if (bar && bar.activePopout === coordinatorKey) bar.releasePopout(coordinatorKey)
+    }
   }
 
   HyprlandFocusGrab {
-    active: root.open
+    active: root.open && root.grabReady
     windows: root.anchorWindow ? [root, root.anchorWindow] : [root]
     onCleared: root.close()
   }
@@ -103,15 +156,14 @@ PopupWindow {
   Rectangle {
     id: card
     anchors.fill: parent
-    radius: 0
+    radius: 14
     color: root.bg
     border.color: root.borderColor
     border.width: 2
-    opacity: root.open ? 1 : 0
-
-    Behavior on opacity {
-      NumberAnimation { duration: 130; easing.type: Easing.OutCubic }
-    }
+    opacity: Math.min(1, Math.max(0, root.animIn))
+    scale: 0.88 + 0.12 * root.animIn
+    transformOrigin: Item.TopRight
+    transform: Translate { y: (1 - root.animIn) * -14 }
 
     Column {
       id: content
@@ -226,6 +278,9 @@ PopupWindow {
     height: toggleRow.implicitHeight + 4
     visible: count > 0
 
+    scale: toggleArea.pressed ? 0.95 : 1
+    Behavior on scale { SpringAnimation { spring: 6; damping: 0.45; epsilon: 0.005 } }
+
     Row {
       id: toggleRow
       anchors.left: parent.left
@@ -251,6 +306,7 @@ PopupWindow {
     }
 
     MouseArea {
+      id: toggleArea
       anchors.fill: parent
       cursorShape: Qt.PointingHandCursor
       onClicked: toggle.toggled()
@@ -336,6 +392,9 @@ PopupWindow {
       color: rowDelegate.armed
         ? root.urgent
         : Qt.rgba(root.urgent.r, root.urgent.g, root.urgent.b, killArea.containsMouse ? 0.25 : 0.12)
+      scale: killArea.pressed ? 0.94 : 1
+      Behavior on scale { SpringAnimation { spring: 6; damping: 0.45; epsilon: 0.005 } }
+      Behavior on color { ColorAnimation { duration: 140 } }
 
       Text {
         id: killLabel

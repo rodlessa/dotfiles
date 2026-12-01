@@ -9,6 +9,7 @@ import QtQuick
 import QtQuick.Layouts
 import Quickshell
 import Quickshell.Wayland
+import Quickshell.Hyprland
 import Quickshell.Bluetooth
 import Quickshell.Services.Pipewire
 import Quickshell.Io
@@ -83,6 +84,7 @@ RowLayout {
             if (hov) dock.hoverIndex = i
             else if (dock.hoverIndex === i) dock.hoverIndex = -1
         }
+        active: dock.dashboard ? dock.dashboard.open : false
         glyph: "\uDB81\uDD6E" // view-dashboard (U+F056E)
         glyphColor: dock.thermalAlert ? dock.colRed : dock.colFg
         glyphSize: 17
@@ -99,6 +101,7 @@ RowLayout {
             if (hov) dock.hoverIndex = i
             else if (dock.hoverIndex === i) dock.hoverIndex = -1
         }
+        active: dock.notifications ? dock.notifications.panelOpen : false
         glyph: "\uDB80\uDC9A" // bell (U+F009A)
         glyphColor: dock.colFg
         glyphSize: 14
@@ -145,6 +148,7 @@ RowLayout {
             if (hov) dock.hoverIndex = i
             else if (dock.hoverIndex === i) dock.hoverIndex = -1
         }
+        active: dock.inspector ? dock.inspector.open : false
         glyph: "\uDB80\uDF49" // magnify (U+F0349)
         glyphColor: dock.colFg
         glyphSize: 14
@@ -161,6 +165,7 @@ RowLayout {
             if (hov) dock.hoverIndex = i
             else if (dock.hoverIndex === i) dock.hoverIndex = -1
         }
+        active: dock.wallpapers ? dock.wallpapers.open : false
         glyph: "\uF03E" // image
         glyphColor: dock.colFg
         glyphSize: 14
@@ -177,6 +182,7 @@ RowLayout {
             if (hov) dock.hoverIndex = i
             else if (dock.hoverIndex === i) dock.hoverIndex = -1
         }
+        active: captureMenu.open
         glyph: "\uF030" // camera
         glyphColor: dock.colFg
         glyphSize: 14
@@ -196,6 +202,7 @@ RowLayout {
 
     // ---- Mic mute toggle ----
     DockIcon {
+        id: micBtn
         idx: 6
         hoverIndex: dock.hoverIndex
         onHoverChanged: (i, hov) => {
@@ -204,6 +211,17 @@ RowLayout {
         }
         readonly property var src: Pipewire.defaultAudioSource
         readonly property bool muted: src && src.audio ? src.audio.muted : false
+
+        Connections {
+            target: micBtn
+            function onMutedChanged() { micNudge.restart() }
+        }
+        SequentialAnimation {
+            id: micNudge
+            NumberAnimation { target: micBtn; property: "nudgeX"; to: -3; duration: 60; easing.type: Easing.OutCubic }
+            NumberAnimation { target: micBtn; property: "nudgeX"; to: 3; duration: 70; easing.type: Easing.InOutQuad }
+            NumberAnimation { target: micBtn; property: "nudgeX"; to: 0; duration: 90; easing.type: Easing.OutCubic }
+        }
 
         glyph: muted ? "\uF131" : "\uF130" // microphone-slash / microphone
         glyphColor: muted ? dock.colRed : dock.colFg
@@ -218,6 +236,7 @@ RowLayout {
 
     // ---- Bluetooth toggle ----
     DockIcon {
+        id: btBtn
         idx: 7
         hoverIndex: dock.hoverIndex
         onHoverChanged: (i, hov) => {
@@ -226,6 +245,15 @@ RowLayout {
         }
         readonly property var adapter: Bluetooth.defaultAdapter
         readonly property bool on: adapter ? adapter.enabled : false
+        readonly property bool enabling: adapter && adapter.state === BluetoothAdapterState.Enabling
+
+        SequentialAnimation {
+            running: btBtn.enabling
+            loops: Animation.Infinite
+            NumberAnimation { target: btBtn; property: "glyphPulse"; from: 1.0; to: 0.35; duration: 800; easing.type: Easing.InOutSine }
+            NumberAnimation { target: btBtn; property: "glyphPulse"; from: 0.35; to: 1.0; duration: 800; easing.type: Easing.InOutSine }
+            onRunningChanged: if (!running) btBtn.glyphPulse = 1
+        }
 
         glyph: "\uDB80\uDCAF" // bluetooth (U+F00AF)
         glyphColor: on ? dock.colBlue : dock.colMuted
@@ -247,6 +275,7 @@ RowLayout {
             else if (dock.hoverIndex === i) dock.hoverIndex = -1
         }
         id: powerBtn
+        active: powerMenu.open
         glyph: "\u23FB" // power symbol
         glyphColor: dock.colRed
         glyphSize: 17
@@ -259,6 +288,9 @@ RowLayout {
     PopupWindow {
         id: powerMenu
         property bool open: false
+        readonly property string popoutKey: "dock-power"
+        property bool fastClose: false
+        property bool grabReady: false
         property string armedAction: ""
 
         // Anchored to the bar (dock.anchorWindow): drops from the bar's
@@ -276,18 +308,63 @@ RowLayout {
         property real animIn: 0
         property bool closing: false
         visible: open || closing
+        function closeFast() {
+            if (!powerMenu.open) return
+            powerMenu.fastClose = true
+            powerMenu.open = false
+        }
+
         onOpenChanged: {
             if (powerMenu.open) {
+                fastCloseAnim.stop()
+                powerMenu.fastClose = false
+                powerMenu.grabReady = false
+                grabDelaypowerMenu.restart()
                 powerMenu.closing = false
                 powerMenu.animIn = 1
+                if (dock.anchorWindow) dock.anchorWindow.requestPopout(powerMenu.popoutKey)
             } else {
-                powerMenu.animIn = 0
+                if (powerMenu.fastClose) {
+                    fastCloseAnim.stop()
+                    fastCloseAnim.from = powerMenu.animIn
+                    fastCloseAnim.restart()
+                } else {
+                    powerMenu.animIn = 0
+                }
+                powerMenu.grabReady = false
+                grabDelaypowerMenu.stop()
                 powerMenu.closing = true
                 powerCloseTimer.restart()
+                if (dock.anchorWindow) dock.anchorWindow.releasePopout(powerMenu.popoutKey)
             }
         }
-        Behavior on animIn { SpringAnimation { spring: 4.5; damping: 0.32; epsilon: 0.004 } }
+        Behavior on animIn { enabled: !powerMenu.fastClose; SpringAnimation { spring: 4.5; damping: 0.32; epsilon: 0.004 } }
         Timer { id: powerCloseTimer; interval: 340; onTriggered: powerMenu.closing = false }
+        NumberAnimation {
+            id: fastCloseAnim
+            target: powerMenu
+            property: "animIn"
+            to: 0
+            duration: 100
+            easing.type: Easing.OutCubic
+            onFinished: powerMenu.fastClose = false
+        }
+        Timer { id: grabDelaypowerMenu; interval: 160; onTriggered: powerMenu.grabReady = true }
+
+        Connections {
+            target: dock.anchorWindow
+            ignoreUnknownSignals: true
+            function onActivePopoutChanged() {
+                if (powerMenu.open && dock.anchorWindow
+                        && dock.anchorWindow.activePopout !== powerMenu.popoutKey)
+                    powerMenu.closeFast()
+            }
+        }
+        HyprlandFocusGrab {
+            active: powerMenu.open && powerMenu.grabReady
+            windows: dock.anchorWindow ? [powerMenu, dock.anchorWindow] : [powerMenu]
+            onCleared: powerMenu.open = false
+        }
 
         function labelFor(action, normal) {
             return powerMenu.armedAction === action ? "Confirm?" : normal
@@ -336,20 +413,30 @@ RowLayout {
                     ]
                     delegate: Rectangle {
                         required property var modelData
+                        id: powerRow
                         width: menuCol.width
                         height: 32
                         radius: 6
                         color: powerMenu.armedAction === modelData.key
-                            ? Qt.rgba(dock.colRed.r, dock.colRed.g, dock.colRed.b, 0.2) : "transparent"
+                            ? Qt.rgba(dock.colRed.r, dock.colRed.g, dock.colRed.b, 0.2)
+                            : powerMouse.containsMouse
+                                ? Qt.rgba(dock.colFg.r, dock.colFg.g, dock.colFg.b, 0.08)
+                                : "transparent"
+                        Behavior on color { ColorAnimation { duration: 140 } }
+                        scale: powerMouse.pressed ? 0.96 : 1
+                        Behavior on scale { SpringAnimation { spring: 6; damping: 0.45; epsilon: 0.005 } }
                         Text {
                             anchors.centerIn: parent
                             text: powerMenu.labelFor(modelData.key, modelData.label)
                             color: powerMenu.armedAction === modelData.key ? dock.colRed : dock.colFg
                             font.family: dock.fontFamily
                             font.pixelSize: 12
+                            Behavior on color { ColorAnimation { duration: 140 } }
                         }
                         MouseArea {
+                            id: powerMouse
                             anchors.fill: parent
+                            hoverEnabled: true
                             cursorShape: Qt.PointingHandCursor
                             onClicked: powerMenu.run(modelData.key, modelData.cmd)
                         }
@@ -363,6 +450,9 @@ RowLayout {
     PopupWindow {
         id: captureMenu
         property bool open: false
+        readonly property string popoutKey: "dock-capture"
+        property bool fastClose: false
+        property bool grabReady: false
 
         anchor.window: dock.anchorWindow
         anchor.rect.x: dock.anchorWindow ? dock.anchorWindow.width - implicitWidth - 12 : 0
@@ -375,18 +465,63 @@ RowLayout {
         property real animIn: 0
         property bool closing: false
         visible: open || closing
+        function closeFast() {
+            if (!captureMenu.open) return
+            captureMenu.fastClose = true
+            captureMenu.open = false
+        }
+
         onOpenChanged: {
             if (captureMenu.open) {
+                fastCloseAnim.stop()
+                captureMenu.fastClose = false
+                captureMenu.grabReady = false
+                grabDelaycaptureMenu.restart()
                 captureMenu.closing = false
                 captureMenu.animIn = 1
+                if (dock.anchorWindow) dock.anchorWindow.requestPopout(captureMenu.popoutKey)
             } else {
-                captureMenu.animIn = 0
+                if (captureMenu.fastClose) {
+                    fastCloseAnim.stop()
+                    fastCloseAnim.from = captureMenu.animIn
+                    fastCloseAnim.restart()
+                } else {
+                    captureMenu.animIn = 0
+                }
+                captureMenu.grabReady = false
+                grabDelaycaptureMenu.stop()
                 captureMenu.closing = true
                 captureCloseTimer.restart()
+                if (dock.anchorWindow) dock.anchorWindow.releasePopout(captureMenu.popoutKey)
             }
         }
-        Behavior on animIn { SpringAnimation { spring: 4.5; damping: 0.32; epsilon: 0.004 } }
+        Behavior on animIn { enabled: !captureMenu.fastClose; SpringAnimation { spring: 4.5; damping: 0.32; epsilon: 0.004 } }
         Timer { id: captureCloseTimer; interval: 340; onTriggered: captureMenu.closing = false }
+        NumberAnimation {
+            id: fastCloseAnim2
+            target: captureMenu
+            property: "animIn"
+            to: 0
+            duration: 100
+            easing.type: Easing.OutCubic
+            onFinished: captureMenu.fastClose = false
+        }
+        Timer { id: grabDelaycaptureMenu; interval: 160; onTriggered: captureMenu.grabReady = true }
+
+        Connections {
+            target: dock.anchorWindow
+            ignoreUnknownSignals: true
+            function onActivePopoutChanged() {
+                if (captureMenu.open && dock.anchorWindow
+                        && dock.anchorWindow.activePopout !== captureMenu.popoutKey)
+                    captureMenu.closeFast()
+            }
+        }
+        HyprlandFocusGrab {
+            active: captureMenu.open && captureMenu.grabReady
+            windows: dock.anchorWindow ? [captureMenu, dock.anchorWindow] : [captureMenu]
+            onCleared: captureMenu.open = false
+        }
 
         Rectangle {
             anchors.fill: parent
@@ -418,6 +553,9 @@ RowLayout {
                         radius: 6
                         color: capMouse.containsMouse
                             ? Qt.rgba(dock.colFg.r, dock.colFg.g, dock.colFg.b, 0.08) : "transparent"
+                        Behavior on color { ColorAnimation { duration: 140 } }
+                        scale: capMouse.pressed ? 0.96 : 1
+                        Behavior on scale { SpringAnimation { spring: 6; damping: 0.45; epsilon: 0.005 } }
 
                         Text {
                             anchors.centerIn: parent
@@ -453,6 +591,9 @@ RowLayout {
         property string fontFamily: ""
         property int idx: -1
         property int hoverIndex: -1
+        property bool active: false
+        property real nudgeX: 0
+        property real glyphPulse: 1
         signal activated()
         signal hoverChanged(int idx, bool hovered)
 
@@ -463,7 +604,7 @@ RowLayout {
         readonly property bool neighbor: idx >= 0 && hoverIndex >= 0 && Math.abs(idx - hoverIndex) === 1
         property real lift: (hovered || neighbor) ? -2 : 0
         scale: mouseArea.pressed ? 0.86 : hovered ? 1.24 : neighbor ? 1.08 : 1
-        transform: Translate { y: button.lift }
+        transform: Translate { x: button.nudgeX; y: button.lift }
         Behavior on scale { SpringAnimation { spring: 4.5; damping: 0.32; epsilon: 0.005 } }
         Behavior on lift { SpringAnimation { spring: 4.5; damping: 0.32; epsilon: 0.005 } }
 
@@ -482,8 +623,22 @@ RowLayout {
             anchors.centerIn: parent
             text: button.glyph
             color: button.glyphColor
+            opacity: button.glyphPulse
             font.family: button.fontFamily
             font.pixelSize: button.glyphSize
+            Behavior on color { ColorAnimation { duration: 160 } }
+        }
+
+        // Active-trigger indicator: thin accent pill under the icon.
+        Rectangle {
+            anchors.horizontalCenter: parent.horizontalCenter
+            anchors.bottom: parent.bottom
+            anchors.bottomMargin: -4
+            height: 2
+            radius: 1
+            color: dock.colBlue
+            width: button.active ? 12 : 0
+            Behavior on width { NumberAnimation { duration: 220; easing.type: Easing.OutBack; easing.overshoot: 1.15 } }
         }
 
         MouseArea {
