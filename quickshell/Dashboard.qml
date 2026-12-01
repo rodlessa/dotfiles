@@ -88,6 +88,40 @@ PopupWindow {
         return "<1m"
     }
 
+    // Gauge subtitles are narrow; use a compact stale wording there.
+    function fmtGaugeReset(ms) {
+        if (!ms || ms <= Date.now()) return "may reset"
+        return dash.fmtReset(ms)
+    }
+    function claudeEntry(key) {
+        const c = dash.usageState && dash.usageState.claude
+        return c ? c[key] : null
+    }
+    function claudePct(key) {
+        const e = dash.claudeEntry(key)
+        return e && e.usedPct !== undefined ? e.usedPct : 0
+    }
+    function usageWarn(pct) { return pct >= 70 && pct < 90 }
+    function usageAlarm(pct) { return pct >= 90 }
+
+    // JS Date.getDay(): 0 = Sunday, 1 = Monday, ... matches the JSON anchor.
+    // Returns the next local occurrence at or after now.
+    function nextWeeklyReset(weekday, hour, minute) {
+        const now = new Date()
+        const d = new Date(now.getFullYear(), now.getMonth(), now.getDate(), hour, minute, 0, 0)
+        let add = (weekday - d.getDay() + 7) % 7
+        if (add === 0 && d.getTime() < now.getTime()) add = 7
+        d.setDate(d.getDate() + add)
+        return d.getTime()
+    }
+    function weeklyResetMs() {
+        const w = dash.claudeEntry("week")
+        if (!w || w.anchorWeekday === undefined) return 0
+        return dash.nextWeeklyReset(w.anchorWeekday,
+            w.anchorHour !== undefined ? w.anchorHour : 0,
+            w.anchorMinute !== undefined ? w.anchorMinute : 0)
+    }
+
     FileView {
         id: usageTrackerFile
         path: Quickshell.env("HOME") + "/.local/state/quickshell/usage_tracker.json"
@@ -672,57 +706,68 @@ PopupWindow {
                             font.bold: true
                         }
 
-                        Repeater {
-                            model: [
-                                { label: "Session", key: "session" },
-                                { label: "Week", key: "week" }
-                            ]
-                            delegate: RowLayout {
-                                required property var modelData
-                                readonly property var entry: dash.usageState && dash.usageState.claude
-                                    ? dash.usageState.claude[modelData.key] : null
-                                Layout.fillWidth: true
-                                spacing: 6
+                        RowLayout {
+                            Layout.alignment: Qt.AlignHCenter
+                            spacing: 18
 
-                                Text {
-                                    text: modelData.label
-                                    color: dash.colMuted
-                                    font.family: dash.fontFamily
-                                    font.pixelSize: 9
-                                    Layout.preferredWidth: 46
-                                }
-                                Rectangle {
-                                    Layout.fillWidth: true
-                                    height: 4
-                                    radius: 2
-                                    color: Qt.rgba(1, 1, 1, 0.08)
-                                    Rectangle {
-                                        width: parent.width * Math.min(1, Math.max(0,
-                                            (entry && entry.usedPct !== undefined ? entry.usedPct : 0) / 100))
-                                        height: parent.height
-                                        radius: 2
-                                        color: dash.colBlue
-                                    }
-                                }
-                                Text {
-                                    text: entry && entry.usedPct !== undefined ? entry.usedPct + "%" : "—"
-                                    color: dash.colFg
-                                    font.family: dash.fontFamily
-                                    font.pixelSize: 9
-                                    Layout.preferredWidth: 28
-                                    horizontalAlignment: Text.AlignRight
-                                }
-                                Text {
-                                    text: {
+                            Column {
+                                spacing: 2
+                                RingGauge {
+                                    id: sessionGauge
+                                    compact: true
+                                    value: dash.claudePct("session") / 100
+                                    unit: "%"
+                                    subtitle: {
                                         dash.usageTick
-                                        return entry && entry.resetsAt ? dash.fmtReset(entry.resetsAt) : "—"
+                                        const e = dash.claudeEntry("session")
+                                        return e && e.resetsAt ? dash.fmtGaugeReset(e.resetsAt) : "—"
                                     }
+                                    warn: dash.usageWarn(dash.claudePct("session"))
+                                    alarm: dash.usageAlarm(dash.claudePct("session"))
+                                    accent: dash.colBlue
+                                    warnColor: "#fab387"
+                                    alarmColor: dash.colRed
+                                    trackColor: dash.colMuted
+                                    textColor: dash.colFg
+                                    fontFamily: dash.fontFamily
+                                }
+                                Text {
+                                    width: sessionGauge.width
+                                    text: "Session"
                                     color: dash.colMuted
                                     font.family: dash.fontFamily
                                     font.pixelSize: 8
-                                    Layout.preferredWidth: 68
-                                    horizontalAlignment: Text.AlignRight
-                                    elide: Text.ElideRight
+                                    horizontalAlignment: Text.AlignHCenter
+                                }
+                            }
+
+                            Column {
+                                spacing: 2
+                                RingGauge {
+                                    id: weekGauge
+                                    compact: true
+                                    value: dash.claudePct("week") / 100
+                                    unit: "%"
+                                    subtitle: {
+                                        dash.usageTick
+                                        return dash.fmtReset(dash.weeklyResetMs())
+                                    }
+                                    warn: dash.usageWarn(dash.claudePct("week"))
+                                    alarm: dash.usageAlarm(dash.claudePct("week"))
+                                    accent: dash.colBlue
+                                    warnColor: "#fab387"
+                                    alarmColor: dash.colRed
+                                    trackColor: dash.colMuted
+                                    textColor: dash.colFg
+                                    fontFamily: dash.fontFamily
+                                }
+                                Text {
+                                    width: weekGauge.width
+                                    text: "Week"
+                                    color: dash.colMuted
+                                    font.family: dash.fontFamily
+                                    font.pixelSize: 8
+                                    horizontalAlignment: Text.AlignHCenter
                                 }
                             }
                         }
@@ -739,61 +784,106 @@ PopupWindow {
                             Layout.fillWidth: true
                             elide: Text.ElideRight
                         }
-                        Repeater {
-                            model: dash.ocStatus === "linked" && dash.ocMeters
-                                ? [
-                                    { label: "Rolling", key: "rolling" },
-                                    { label: "Weekly", key: "weekly" },
-                                    { label: "Monthly", key: "monthly" }
-                                  ] : []
-                            delegate: RowLayout {
-                                required property var modelData
-                                readonly property var entry: dash.ocMeters ? dash.ocMeters[modelData.key] : null
-                                Layout.fillWidth: true
-                                spacing: 6
 
-                                Text {
-                                    text: modelData.label
-                                    color: dash.colMuted
-                                    font.family: dash.fontFamily
-                                    font.pixelSize: 9
-                                    Layout.preferredWidth: 46
-                                }
-                                Rectangle {
-                                    Layout.fillWidth: true
-                                    height: 4
-                                    radius: 2
-                                    color: Qt.rgba(1, 1, 1, 0.08)
-                                    Rectangle {
-                                        width: parent.width * Math.min(1, Math.max(0,
-                                            (entry && entry.usedPct !== undefined ? entry.usedPct : 0) / 100))
-                                        height: parent.height
-                                        radius: 2
-                                        color: dash.colBlue
-                                    }
-                                }
-                                Text {
-                                    text: entry && entry.usedPct !== undefined ? Math.round(entry.usedPct) + "%" : "—"
-                                    color: dash.colFg
-                                    font.family: dash.fontFamily
-                                    font.pixelSize: 9
-                                    Layout.preferredWidth: 28
-                                    horizontalAlignment: Text.AlignRight
-                                }
-                                Text {
-                                    text: {
+                        RowLayout {
+                            visible: dash.ocStatus === "linked" && dash.ocMeters
+                            Layout.alignment: Qt.AlignHCenter
+                            spacing: 12
+
+                            Column {
+                                spacing: 2
+                                RingGauge {
+                                    id: rollingGauge
+                                    compact: true
+                                    value: dash.ocMeters && dash.ocMeters.rolling ? dash.ocMeters.rolling.usedPct / 100 : 0
+                                    unit: "%"
+                                    subtitle: {
                                         dash.usageTick
-                                        return entry && entry.resetsAt ? dash.fmtReset(entry.resetsAt) : "—"
+                                        return dash.ocMeters && dash.ocMeters.rolling
+                                            ? dash.fmtGaugeReset(dash.ocMeters.rolling.resetsAt) : "—"
                                     }
+                                    warn: dash.ocMeters && dash.ocMeters.rolling ? dash.usageWarn(dash.ocMeters.rolling.usedPct) : false
+                                    alarm: dash.ocMeters && dash.ocMeters.rolling ? dash.usageAlarm(dash.ocMeters.rolling.usedPct) : false
+                                    accent: dash.colBlue
+                                    warnColor: "#fab387"
+                                    alarmColor: dash.colRed
+                                    trackColor: dash.colMuted
+                                    textColor: dash.colFg
+                                    fontFamily: dash.fontFamily
+                                }
+                                Text {
+                                    width: rollingGauge.width
+                                    text: "Rolling"
                                     color: dash.colMuted
                                     font.family: dash.fontFamily
                                     font.pixelSize: 8
-                                    Layout.preferredWidth: 68
-                                    horizontalAlignment: Text.AlignRight
-                                    elide: Text.ElideRight
+                                    horizontalAlignment: Text.AlignHCenter
+                                }
+                            }
+
+                            Column {
+                                spacing: 2
+                                RingGauge {
+                                    id: weeklyGauge
+                                    compact: true
+                                    value: dash.ocMeters && dash.ocMeters.weekly ? dash.ocMeters.weekly.usedPct / 100 : 0
+                                    unit: "%"
+                                    subtitle: {
+                                        dash.usageTick
+                                        return dash.ocMeters && dash.ocMeters.weekly
+                                            ? dash.fmtGaugeReset(dash.ocMeters.weekly.resetsAt) : "—"
+                                    }
+                                    warn: dash.ocMeters && dash.ocMeters.weekly ? dash.usageWarn(dash.ocMeters.weekly.usedPct) : false
+                                    alarm: dash.ocMeters && dash.ocMeters.weekly ? dash.usageAlarm(dash.ocMeters.weekly.usedPct) : false
+                                    accent: dash.colBlue
+                                    warnColor: "#fab387"
+                                    alarmColor: dash.colRed
+                                    trackColor: dash.colMuted
+                                    textColor: dash.colFg
+                                    fontFamily: dash.fontFamily
+                                }
+                                Text {
+                                    width: weeklyGauge.width
+                                    text: "Weekly"
+                                    color: dash.colMuted
+                                    font.family: dash.fontFamily
+                                    font.pixelSize: 8
+                                    horizontalAlignment: Text.AlignHCenter
+                                }
+                            }
+
+                            Column {
+                                spacing: 2
+                                RingGauge {
+                                    id: monthlyGauge
+                                    compact: true
+                                    value: dash.ocMeters && dash.ocMeters.monthly ? dash.ocMeters.monthly.usedPct / 100 : 0
+                                    unit: "%"
+                                    subtitle: {
+                                        dash.usageTick
+                                        return dash.ocMeters && dash.ocMeters.monthly
+                                            ? dash.fmtGaugeReset(dash.ocMeters.monthly.resetsAt) : "—"
+                                    }
+                                    warn: dash.ocMeters && dash.ocMeters.monthly ? dash.usageWarn(dash.ocMeters.monthly.usedPct) : false
+                                    alarm: dash.ocMeters && dash.ocMeters.monthly ? dash.usageAlarm(dash.ocMeters.monthly.usedPct) : false
+                                    accent: dash.colBlue
+                                    warnColor: "#fab387"
+                                    alarmColor: dash.colRed
+                                    trackColor: dash.colMuted
+                                    textColor: dash.colFg
+                                    fontFamily: dash.fontFamily
+                                }
+                                Text {
+                                    width: monthlyGauge.width
+                                    text: "Monthly"
+                                    color: dash.colMuted
+                                    font.family: dash.fontFamily
+                                    font.pixelSize: 8
+                                    horizontalAlignment: Text.AlignHCenter
                                 }
                             }
                         }
+
                     }
                 }
 
@@ -1325,12 +1415,14 @@ PopupWindow {
         property real sweep: 1
         property real pulse: 1
         property bool activeTab: false
+        // Compact rendering for the lightweight Usage card.
+        property bool compact: false
 
         readonly property color valueColor: alarm ? alarmColor : (warn ? warnColor : accent)
         readonly property color numberColor: alarm ? alarmColor : (warn ? warnColor : textColor)
 
-        implicitWidth: 64
-        implicitHeight: 64
+        implicitWidth: compact ? 54 : 64
+        implicitHeight: compact ? 54 : 64
 
         Behavior on animValue { NumberAnimation { duration: 260; easing.type: Easing.OutCubic } }
 
@@ -1361,14 +1453,14 @@ PopupWindow {
 
             ShapePath {
                 strokeColor: Qt.rgba(gauge.trackColor.r, gauge.trackColor.g, gauge.trackColor.b, 0.22)
-                strokeWidth: 5
+                strokeWidth: gauge.compact ? 4 : 5
                 fillColor: "transparent"
                 capStyle: ShapePath.RoundCap
                 PathAngleArc {
                     centerX: gauge.width / 2
                     centerY: gauge.height / 2
-                    radiusX: gauge.width / 2 - 4
-                    radiusY: gauge.height / 2 - 4
+                    radiusX: gauge.width / 2 - (gauge.compact ? 3 : 4)
+                    radiusY: gauge.height / 2 - (gauge.compact ? 3 : 4)
                     startAngle: -90
                     sweepAngle: 359.9
                 }
@@ -1384,14 +1476,16 @@ PopupWindow {
 
             ShapePath {
                 strokeColor: gauge.valueColor
-                strokeWidth: (gauge.warn || gauge.alarm) ? 5 + (gauge.pulse - 0.55) * 1.4 : 5
+                strokeWidth: (gauge.warn || gauge.alarm)
+                    ? (gauge.compact ? 4 : 5) + (gauge.pulse - 0.55) * (gauge.compact ? 1.0 : 1.4)
+                    : (gauge.compact ? 4 : 5)
                 fillColor: "transparent"
                 capStyle: ShapePath.RoundCap
                 PathAngleArc {
                     centerX: gauge.width / 2
                     centerY: gauge.height / 2
-                    radiusX: gauge.width / 2 - 4
-                    radiusY: gauge.height / 2 - 4
+                    radiusX: gauge.width / 2 - (gauge.compact ? 3 : 4)
+                    radiusY: gauge.height / 2 - (gauge.compact ? 3 : 4)
                     startAngle: -90
                     sweepAngle: 359.9 * Math.max(0.002, Math.min(1, gauge.animValue * gauge.sweep))
                 }
@@ -1400,13 +1494,13 @@ PopupWindow {
 
         Column {
             anchors.centerIn: parent
-            spacing: -3
+            spacing: gauge.compact ? -2 : -3
             Text {
                 anchors.horizontalCenter: parent.horizontalCenter
                 text: Math.round(gauge.animValue * gauge.sweep * 100) + gauge.unit
                 color: gauge.numberColor
                 font.family: gauge.fontFamily
-                font.pixelSize: 15
+                font.pixelSize: gauge.compact ? 12 : 15
                 font.bold: true
             }
             Text {
@@ -1415,7 +1509,7 @@ PopupWindow {
                 text: gauge.subtitle
                 color: gauge.trackColor
                 font.family: gauge.fontFamily
-                font.pixelSize: 9
+                font.pixelSize: gauge.compact ? 8 : 9
             }
         }
     }
