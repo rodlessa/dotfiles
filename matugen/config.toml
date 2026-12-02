@@ -1,5 +1,39 @@
 [config]
 
+# ---- Quickshell (existing) ----
 [templates.quickshell]
 input_path = '/home/nykot/.config/matugen/templates/quickshell-colors.json'
 output_path = '/home/nykot/.local/state/quickshell/colors.json'
+
+# ---- Rofi: colors-only partial, imported by config.rasi ----
+[templates.rofi]
+input_path = '/home/nykot/.config/matugen/templates/rofi-colors.rasi'
+output_path = '/home/nykot/.config/rofi/themes/matugen-colors.rasi'
+
+# ---- Alacritty: imported colors file ----
+[templates.alacritty]
+input_path = '/home/nykot/.config/matugen/templates/alacritty-colors.toml'
+output_path = '/home/nykot/.config/alacritty/colors.toml'
+
+# ---- btop: user theme picked up via color_theme = matugen ----
+[templates.btop]
+input_path = '/home/nykot/.config/matugen/templates/btop-matugen.theme'
+output_path = '/home/nykot/.config/btop/themes/matugen.theme'
+
+# ---- KDE / Dolphin color scheme ----
+[templates.kde]
+input_path = '/home/nykot/.config/matugen/templates/kde-matugen.colors'
+output_path = '/home/nykot/.local/share/color-schemes/Matugen.colors'
+
+# ---- Tidal Hi-Fi user theme (selected with theme = user:matugen.css) ----
+[templates.tidal]
+input_path = '/home/nykot/.config/matugen/templates/tidal-matugen.css'
+output_path = '/home/nykot/.config/tidal-hifi/themes/matugen.css'
+# Tidal rewrites config.json from memory on save/quit, so re-assert the theme
+# selection every time the palette regenerates.
+post_hook = 'jq ".theme = \"user:matugen.css\"" ~/.config/tidal-hifi/config.json > /tmp/tidal-cfg.json && mv /tmp/tidal-cfg.json ~/.config/tidal-hifi/config.json'
+
+# ---- Zen Browser chrome (userChrome.css, separate from zen-themes.css) ----
+[templates.zen]
+input_path = '/home/nykot/.config/matugen/templates/zen-userchrome.css'
+output_path = '/home/nykot/.config/zen/cx8ne1rn.Default (release)/chrome/userChrome.css'

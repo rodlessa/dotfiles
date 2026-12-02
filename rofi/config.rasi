@@ -21,3 +21,7 @@ configuration {
 }
 
 @theme "catppuccin-mocha-flat"
+
+/* matugen — wallpaper-derived colors. Imported AFTER the base theme so this
+ * partial's * block overrides the theme's named colors (bg/fg/sel/accent...). */
+@import "themes/matugen-colors.rasi"

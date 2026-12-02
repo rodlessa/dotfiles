@@ -1,0 +1,97 @@
+/* matugen — wallpaper-derived Zen Browser chrome.
+ * Generated file, do not edit.
+ *
+ * Zen does NOT load this unless the profile pref
+ *   toolkit.legacyUserProfileCustomizations.stylesheets = true
+ * is set (see user.js in the same profile directory).
+ *
+ * Kept deliberately conservative: theme tokens first, then a handful of
+ * high-level surfaces, all with !important so they win over Zen's own sheet.
+ */
+
+:root {
+  --mt-surface:            {{colors.surface.default.hex}};
+  --mt-surface-low:        {{colors.surface_container_low.default.hex}};
+  --mt-surface-container:  {{colors.surface_container.default.hex}};
+  --mt-surface-high:       {{colors.surface_container_high.default.hex}};
+  --mt-surface-highest:    {{colors.surface_container_highest.default.hex}};
+  --mt-on-surface:         {{colors.on_surface.default.hex}};
+  --mt-on-surface-variant: {{colors.on_surface_variant.default.hex}};
+  --mt-outline:            {{colors.outline.default.hex}};
+  --mt-outline-variant:    {{colors.outline_variant.default.hex}};
+  --mt-primary:            {{colors.primary.default.hex}};
+  --mt-on-primary:         {{colors.on_primary.default.hex}};
+  --mt-secondary:          {{colors.secondary.default.hex}};
+  --mt-tertiary:           {{colors.tertiary.default.hex}};
+  --mt-error:              {{colors.error.default.hex}};
+
+  /* Firefox chrome tokens */
+  --lwt-accent-color:          var(--mt-surface) !important;
+  --lwt-text-color:            var(--mt-on-surface) !important;
+  --toolbar-bgcolor:           var(--mt-surface) !important;
+  --toolbar-color:             var(--mt-on-surface) !important;
+  --tab-selected-bgcolor:      var(--mt-surface-high) !important;
+  --tab-selected-textcolor:    var(--mt-on-surface) !important;
+  --urlbar-box-bgcolor:        var(--mt-surface-container) !important;
+  --urlbar-box-text-color:     var(--mt-on-surface) !important;
+  --arrowpanel-background:     var(--mt-surface-container) !important;
+  --arrowpanel-color:          var(--mt-on-surface) !important;
+  --arrowpanel-border-color:   var(--mt-outline-variant) !important;
+
+  /* Zen tokens */
+  --zen-primary-color:                 var(--mt-primary) !important;
+  --zen-main-browser-background:       var(--mt-surface) !important;
+  --zen-main-browser-background-toolbar: var(--mt-surface) !important;
+  --zen-themed-toolbar-bg:             var(--mt-surface) !important;
+  --zen-toolbar-background:            var(--mt-surface) !important;
+  --zen-colors-border:                 var(--mt-outline-variant) !important;
+  --zen-colors-secondary:              var(--mt-surface-container) !important;
+  --zen-colors-tertiary:               var(--mt-surface-highest) !important;
+}
+
+#navigator-toolbox,
+#TabsToolbar,
+#PersonalToolbar,
+#titlebar {
+  background-color: var(--mt-surface) !important;
+  color: var(--mt-on-surface) !important;
+  border-color: var(--mt-outline-variant) !important;
+}
+
+#urlbar-background {
+  background-color: var(--mt-surface-container) !important;
+  border: 1px solid var(--mt-outline-variant) !important;
+}
+
+#urlbar[focused="true"] #urlbar-background {
+  border-color: var(--mt-primary) !important;
+  box-shadow: 0 0 0 1px var(--mt-primary) !important;
+}
+
+.tabbrowser-tab[selected="true"] .tab-background {
+  background-color: var(--mt-surface-high) !important;
+  box-shadow: none !important;
+}
+
+.tabbrowser-tab:hover .tab-background {
+  background-color: var(--mt-surface-container) !important;
+}
+
+#sidebar-box,
+#sidebar-header,
+.sidebar-panel {
+  background-color: var(--mt-surface) !important;
+  color: var(--mt-on-surface) !important;
+  border-color: var(--mt-outline-variant) !important;
+}
+
+#findbar,
+.findbar-container {
+  background-color: var(--mt-surface-container) !important;
+  color: var(--mt-on-surface) !important;
+}
+
+toolbarbutton:hover,
+.toolbarbutton-1:hover {
+  background-color: var(--mt-surface-container) !important;
+}
