@@ -30,6 +30,7 @@ RowLayout {
     property var notifications: null
     property var inspector: null
     property var wallpapers: null
+    property var launcher: null
 
     // Window the power menu anchors against (the bar).
     property var anchorWindow: null
@@ -62,10 +63,8 @@ RowLayout {
     spacing: Math.round(8 * uiScale)
 
     // ---------------- Launcher ----------------
-    Process { id: launcherProc }
     function launchLauncher() {
-        launcherProc.command = ["rofi", "-show", "drun"]
-        launcherProc.running = true
+        if (dock.launcher) dock.launcher.toggle()
     }
 
     // ---------------- Quick capture ----------------

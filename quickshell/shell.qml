@@ -515,6 +515,7 @@ Scope {
                         notifications: notificationPanel
                         inspector: windowInspectorPanel
                         wallpapers: wallpaperPanel
+                        launcher: launcherPanel
                     }
                 }
             }
@@ -1010,6 +1011,19 @@ Scope {
         colBlue: root.colBlue
         colGreen: root.colGreen
         colRed: root.colRed
+        fontFamily: root.fontFamily
+        uiScale: root.uiScale
+
+        anchorWindow: bar
+    }
+
+    Launcher {
+        id: launcherPanel
+        colBg: root.colBg
+        colFg: root.colFg
+        colBlue: root.colBlue
+        colRed: root.colRed
+        colMuted: root.colMuted
         fontFamily: root.fontFamily
         uiScale: root.uiScale
 
