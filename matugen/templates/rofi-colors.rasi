@@ -9,3 +9,26 @@
     accent:   {{colors.primary.default.hex}};
     urgent:   {{colors.error.default.hex}};
 }
+
+/* Corners — the base theme is deliberately "flat" (0px everywhere). These
+ * overrides are imported after @theme, so they win, and they ride along with
+ * every matugen regeneration instead of being a one-off edit. */
+window {
+    border-radius: 14px;
+}
+
+inputbar {
+    border-radius: 10px;
+}
+
+element {
+    border-radius: 8px;
+}
+
+message {
+    border-radius: 8px;
+}
+
+scrollbar {
+    border-radius: 2px;
+}
