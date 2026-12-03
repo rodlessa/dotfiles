@@ -270,7 +270,30 @@ RowLayout {
         }
         readonly property var adapter: Bluetooth.defaultAdapter
         readonly property bool on: adapter ? adapter.enabled : false
-        tooltip: "Bluetooth"
+
+        // Lowest battery among *connected* devices that actually report one.
+        // device.battery is 0.0..1.0 and only meaningful when batteryAvailable.
+        readonly property var batteryDevice: {
+            const list = adapter && adapter.devices ? adapter.devices.values : []
+            let best = null
+            for (let i = 0; i < list.length; i++) {
+                const d = list[i]
+                if (!d || !d.connected || !d.batteryAvailable) continue
+                if (!isFinite(d.battery)) continue
+                if (!best || d.battery < best.battery) best = d
+            }
+            return best
+        }
+        readonly property int batteryPercent: batteryDevice
+            ? Math.max(0, Math.min(100, Math.round(batteryDevice.battery * 100)))
+            : -1
+
+        badgeText: batteryPercent >= 0 ? batteryPercent + "%" : ""
+        badgeColor: batteryPercent >= 0 && batteryPercent < 20 ? dock.colRed : dock.colMuted
+        tooltip: batteryPercent >= 0
+            ? "Bluetooth · " + (batteryDevice.name || batteryDevice.deviceName || "device")
+                + " " + batteryPercent + "%"
+            : "Bluetooth"
         readonly property bool enabling: adapter && adapter.state === BluetoothAdapterState.Enabling
 
         SequentialAnimation {
@@ -790,12 +813,17 @@ RowLayout {
         property int hoverIndex: -1
         property bool active: false
         property string tooltip: ""
+        // Optional tiny secondary label drawn right of the glyph (used for the
+        // bluetooth battery percentage). Empty = no extra width at all.
+        property string badgeText: ""
+        property color badgeColor: "#7f849c"
         property real nudgeX: 0
         property real glyphPulse: 1
         signal activated()
         signal hoverChanged(int idx, bool hovered)
 
-        implicitWidth: Math.round(26 * uiScale)
+        implicitWidth: Math.max(Math.round(26 * uiScale),
+            contentRow.implicitWidth + Math.round(6 * uiScale))
         implicitHeight: Math.round(26 * uiScale)
 
         readonly property bool hovered: mouseArea.containsMouse
@@ -817,14 +845,30 @@ RowLayout {
             Behavior on opacity { NumberAnimation { duration: 120; easing.type: Easing.OutCubic } }
         }
 
-        Text {
+        RowLayout {
+            id: contentRow
             anchors.centerIn: parent
-            text: button.glyph
-            color: button.glyphColor
-            opacity: button.glyphPulse
-            font.family: button.fontFamily
-            font.pixelSize: button.glyphSize
-            Behavior on color { ColorAnimation { duration: 160 } }
+            spacing: Math.round(2 * uiScale)
+
+            Text {
+                Layout.alignment: Qt.AlignVCenter
+                text: button.glyph
+                color: button.glyphColor
+                opacity: button.glyphPulse
+                font.family: button.fontFamily
+                font.pixelSize: button.glyphSize
+                Behavior on color { ColorAnimation { duration: 160 } }
+            }
+
+            Text {
+                Layout.alignment: Qt.AlignVCenter
+                visible: button.badgeText !== ""
+                text: button.badgeText
+                color: button.badgeColor
+                font.family: button.fontFamily
+                font.pixelSize: Math.round(8 * uiScale)
+                Behavior on color { ColorAnimation { duration: 160 } }
+            }
         }
 
         // Active-trigger indicator: thin accent pill under the icon.
